@@ -391,3 +391,14 @@ li.fijo.pago .t{color:var(--ink-2)}
 .fijos-tot>div{display:flex;flex-direction:column;gap:2px}
 .fijos-tot span{font-size:.8rem;color:var(--ink-3, #8A9AB0);text-transform:uppercase;letter-spacing:.04em}
 .fijos-tot b{font-size:1.25rem}
+.chip.prio-esencial{--c:var(--red, #C8102E)}
+.chip.prio-deuda{--c:var(--amber, #D97706)}
+.chip.prio-deseo{--c:var(--blue, #2563EB)}
+.fijos-prio{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:10px}
+.fijos-prio .esencial{grid-column:1/-1}
+.fijos-prio>div{display:flex;flex-direction:column;gap:2px;padding:10px;border-radius:12px;background:var(--bg-2, #F3F6FA)}
+.fijos-prio span{font-size:.72rem;color:var(--ink-3, #8A9AB0);text-transform:uppercase;letter-spacing:.04em}
+.fijos-prio b{font-size:1.05rem}
+.fijos-prio .esencial{background:color-mix(in srgb, var(--red, #C8102E) 10%, transparent);border:1px solid color-mix(in srgb, var(--red, #C8102E) 35%, transparent)}
+.fijos-prio .esencial b{color:var(--red, #C8102E);font-size:1.3rem}
+.fijos-prio small{font-size:.7rem;color:var(--ink-3, #8A9AB0)}

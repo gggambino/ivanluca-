@@ -19,6 +19,7 @@ const movsEntre = (a, b) => S.movs.filter((m) => m.fecha >= a && m.fecha <= b);
 const gastosDe = (xs) => xs.filter((m) => m.tipo === 'gasto' && m.estado === 'hecho');
 const ingresosDe = (xs) => xs.filter((m) => m.tipo === 'ingreso' && m.estado === 'hecho');
 const bbEntre = (a, b) => S.ingBB.filter((x) => x.fecha >= a && x.fecha <= b);
+const PRIO_ORD = { esencial: 0, deuda: 1, deseo: 2 }; const PRIO_TXT = { esencial: 'Esencial', deuda: 'Deuda', deseo: 'Deseo' };
 const porCat = (xs) => Object.entries(xs.reduce((o, m) => { const k = m.categoria || 'Otros'; o[k] = (o[k] || 0) + Number(m.monto); return o; }, {})).sort((a, b) => b[1] - a[1]);
 
 // Cuentas a pagar entre dos fechas: gastos "a pagar" con fecha en el rango (o vencidos) + fijos que vencen en el rango y no están pagados
@@ -253,15 +254,18 @@ function cuentasHtml() {
     <section class="card">
       <div class="row sp"><h2>Gastos fijos</h2><button class="btn sm primary" id="b-fijo-new">+ Agregar${futuro || pasado ? ' desde ' + esc(MESES[Number(mes.slice(5)) - 1]) : ''}</button></div>
       ${nuevos.length || terminan.length ? `<p class="sm">${nuevos.length ? `🆕 Empiezan este mes: ${nuevos.map((f) => esc(f.concepto)).join(', ')}. ` : ''}${terminan.length ? `👋 Dejaron de estar: ${terminan.map((f) => esc(f.concepto)).join(', ')}.` : ''}</p>` : ''}
-      <ul class="list">${R.fijosAct.map((f) => { const p = R.pagadoFijo(f); const mm = L.montoFijoMes(f, mes); const ma = L.fijoVigente(f, ant) ? L.montoFijoMes(f, ant) : null;
+      <ul class="list">${[...R.fijosAct].sort((a, b) => (PRIO_ORD[a.prioridad || 'esencial'] - PRIO_ORD[b.prioridad || 'esencial']) || ((a.dia_vto || 99) - (b.dia_vto || 99))).map((f) => { const p = R.pagadoFijo(f); const mm = L.montoFijoMes(f, mes); const ma = L.fijoVigente(f, ant) ? L.montoFijoMes(f, ant) : null;
         const solo = (S.fijosMontos || []).some((x) => x.fijo_id === f.id && x.solo_mes && x.mes === mes);
         const cons = L.consumoFijo(f, mes); const queda = mm - cons; const cubierto = !p && cons > 0 && queda <= 0;
         const consHtml = cons > 0 ? `<span class="consumo"><span class="cbar"><i style="width:${Math.min(100, Math.round((cons / (mm || 1)) * 100))}%;${queda < 0 ? 'background:var(--red)' : ''}"></i></span><small class="${queda < 0 ? 'red' : 'muted'}">Llevás ${money(cons)} de ${money(mm)} · ${queda >= 0 ? `quedan ${money(queda)}` : `te pasaste ${money(-queda)}`}</small></span>` : '';
-        return `<li class="fijo ${p || cubierto ? 'pago' : ''}"><span class="t">${esc(f.concepto)}${f.dia_vto ? ` <small class="muted">vence el ${f.dia_vto}</small>` : ''}${solo ? ' <small class="chip" style="--c:var(--amber)">solo este mes</small>' : ma !== null && ma !== mm ? ` <small class="${mm > ma ? 'red' : 'green'}">${mm > ma ? '▲' : '▼'} antes ${money(ma)}</small>` : ''}${consHtml}</span>
+        return `<li class="fijo ${p || cubierto ? 'pago' : ''}"><span class="t">${esc(f.concepto)} <small class="chip prio-${f.prioridad || 'esencial'}">${PRIO_TXT[f.prioridad || 'esencial']}</small>${f.dia_vto ? ` <small class="muted">vence el ${f.dia_vto}</small>` : ''}${solo ? ' <small class="chip" style="--c:var(--amber)">solo este mes</small>' : ma !== null && ma !== mm ? ` <small class="${mm > ma ? 'red' : 'green'}">${mm > ma ? '▲' : '▼'} antes ${money(ma)}</small>` : ''}${consHtml}</span>
         <b>${money(p ? Number(p.monto) + cons : mm)}</b>
         ${futuro ? '' : cubierto ? '<span class="btn sm ok" aria-disabled="true">✓ Cubierto</span>' : `<button class="btn sm ${p ? 'ok' : ''}" data-fijo="${f.id}">${p ? '✓ Pagado' : cons > 0 ? 'Pagar resto' : 'Pagar'}</button>`}<button class="btn sm ghost" data-fijo-edit="${f.id}" aria-label="Editar ${esc(f.concepto)}">✎</button></li>`; }).join('') || vacio('Sin gastos fijos este mes. Agregá el primero.')}</ul>
       ${R.fijosAct.length ? (() => { const pag = sum(R.fijosAct, (f) => (R.pagadoFijo(f) ? Number(R.pagadoFijo(f).monto) : 0) + L.consumoFijo(f, mes)); const falta = sum(R.fijosPend, (f) => f.monto);
-        return `<div class="fijos-tot"><div><span>Ya pagaste</span><b class="green">${money(pag)}</b></div><div><span>Falta pagar</span><b class="${falta ? 'red' : 'green'}">${money(falta)}</b></div></div>`; })() : ''}
+        const fp = (k) => sum(R.fijosPend.filter((f) => (f.prioridad || 'esencial') === k), (f) => f.monto);
+        return `<div class="fijos-tot"><div><span>Ya pagaste</span><b class="green">${money(pag)}</b></div><div><span>Falta pagar</span><b class="${falta ? 'red' : 'green'}">${money(falta)}</b></div></div>
+        <div class="fijos-prio"><div class="esencial"><span>Falta pagar esencial</span><b>${money(fp('esencial'))}</b><small>Lo que no puede esperar</small></div>
+        <div><span>Deudas</span><b>${money(fp('deuda'))}</b></div><div><span>Deseos</span><b>${money(fp('deseo'))}</b></div></div>`; })() : ''}
       <p class="muted sm">Cada fijo se repite solo en los meses siguientes. Con ✎ cambiás el monto de este mes solo o de este mes en adelante, o lo das de baja.</p>
     </section>
     <section class="card">
@@ -529,13 +533,14 @@ export function mount(v, rerender) {
       <label>Concepto<input name="concepto" value="${esc(f?.concepto || '')}" placeholder="Ej: Internet, monotributo, alquiler" required></label>
       <div class="row g"><label>Monto${f ? ' en ' + esc(nm) : ' por mes'}<input name="monto" type="number" inputmode="decimal" min="0" step="any" value="${pago?.monto ?? actual}" required></label>
       <label>Día de vencimiento<input name="dia_vto" type="number" inputmode="numeric" min="1" max="31" value="${f?.dia_vto ?? ''}" placeholder="1 a 31"></label></div>
+      <div class="seg">${Object.entries(PRIO_TXT).map(([k, t]) => `<label class="pick"><input type="radio" name="prio" value="${k}" ${(f?.prioridad || 'esencial') === k ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div>
       ${f ? `<div class="seg"><label class="pick"><input type="radio" name="alc" value="adelante" checked><span>De ${esc(nm)} en adelante</span></label><label class="pick"><input type="radio" name="alc" value="solo"><span>Solo ${esc(nm)}</span></label></div>
       <p class="muted sm">Los meses anteriores no cambian.${pago ? ` Este mes ya está pagado: también se corrige lo que pagaste.` : ''}</p>` : '<p class="muted sm">Se repite todos los meses desde este. Con el día de vencimiento te aviso en Hoy, en Plata y en el mail de las 7 AM.</p>'}
       <div class="row sp"><button class="btn primary">Guardar</button>${f ? `<button type="button" class="btn ghost red" id="b-fe-del">Dar de baja desde ${esc(nm)}</button>` : ''}</div></form>`, (m) => {
     const form = m.querySelector('#f-fe');
     form.onsubmit = async (e) => {
       e.preventDefault();
-      const monto = Number(form.monto.value); const base = { concepto: form.concepto.value.trim(), dia_vto: form.dia_vto.value ? Number(form.dia_vto.value) : null };
+      const monto = Number(form.monto.value); const base = { concepto: form.concepto.value.trim(), dia_vto: form.dia_vto.value ? Number(form.dia_vto.value) : null, prioridad: form.prio.value || 'esencial' };
       if (base.dia_vto !== null && (base.dia_vto < 1 || base.dia_vto > 31)) return toast('El día tiene que ser entre 1 y 31', true);
       if (!f) {
         const r = await sb.from('gastos_fijos').insert({ ...base, monto, desde: mes, orden: S.fijos.length }).select().single();
