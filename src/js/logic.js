@@ -80,7 +80,7 @@ export function racha() {
 }
 
 // ---------- Plata ----------
-export const mesDe = (f) => f.slice(0, 7);
+export const mesDe = (f) => String(f || '').slice(0, 7);
 // Costos del gym de un mes (se cargan acá: Base Bambino solo tiene cobros). Los fijos cuentan desde/hasta su mes;
 // si ese mes hay un gasto del gym atado al fijo, vale ese monto (así se ajusta un mes puntual).
 export const fijoGymVigente = (f, mes) => (!f.desde || f.desde <= mes) && (!f.hasta || mes <= f.hasta);

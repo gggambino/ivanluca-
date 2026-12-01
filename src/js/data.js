@@ -21,7 +21,7 @@ const chk = (r) => { if (r.error) throw r.error; return r.data || []; };
 
 export async function cargarTodo() {
   const desde = addDias(hoy(), -400);
-  const [pe, ha, lo, ca, mo, fi, fp, pr, re, ru, sa, ib, ob, co, ta, dp, en, ep, de, gf, gg, fm] = await Promise.all([
+  const [pe, ha, lo, ca, mo, fi, fp, pr, re, ru, sa, ib, ob, co, ta, dp, en, ep, de, gf, fm, gg] = await Promise.all([
     sb.from('perfil').select('*').maybeSingle(),
     sb.from('habitos').select('*').order('orden'),
     sb.from('habito_log').select('*').gte('fecha', desde),

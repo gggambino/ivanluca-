@@ -5,7 +5,7 @@ import * as L from '../logic.js';
 import { toast, modal, cerrarModal } from '../ui.js';
 
 const XLSX_URL = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
-const mesDe = (f) => f.slice(0, 7);
+const mesDe = (f) => String(f || '').slice(0, 7);
 const mesMas = (mes, n) => { const d = parse(mes + '-01'); d.setMonth(d.getMonth() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
 const finMes = (mes) => addDias(mesMas(mes, 1) + '-01', -1);
 const mesesEntre = (a, b) => { const out = []; for (let m = mesDe(a); m <= mesDe(b); m = mesMas(m, 1)) out.push(m); return out; };
