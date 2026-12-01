@@ -46,7 +46,7 @@ export function html() {
 const navFecha = (txt, paso) => `<div class="mes"><button class="btn sm ghost" data-nav="${paso === 'm' ? '-m' : -paso}" aria-label="Anterior">‹</button><b>${txt}</b><button class="btn sm ghost" data-nav="${paso}" aria-label="Siguiente">›</button>${sel !== hoy() && paso !== 'm' ? '<button class="btn sm" data-hoy="1">Hoy</button>' : ''}</div>`;
 
 const movLi = (m, conFecha) => `<li><span class="dot" style="background:${m.tipo === 'ingreso' ? 'var(--green)' : colorCat(m.categoria)}"></span>${conFecha ? `<span class="muted sm">${fecha(m.fecha)}</span>` : ''}
-  <span class="t">${esc(m.detalle || m.categoria || '')}${m.detalle ? ` <small class="muted">· ${esc(m.categoria || '')}</small>` : ''}${m.estado === 'pendiente' ? ` <small class="chip" style="--c:var(--amber)">${m.tipo === 'gasto' ? 'a pagar' : 'a cobrar'}</small>` : ''}</span>
+  <span class="t">${esc(m.detalle || m.categoria || '')}${m.detalle ? ` <small class="muted">· ${esc(m.categoria || '')}</small>` : ''}${m.fijo_id ? (() => { const fj = S.fijos.find((x) => x.id === m.fijo_id); return fj ? ` <small class="chip" style="--c:var(--blue, #2563EB)">de ${esc(fj.concepto)}</small>` : ''; })() : ''}${m.estado === 'pendiente' ? ` <small class="chip" style="--c:var(--amber)">${m.tipo === 'gasto' ? 'a pagar' : 'a cobrar'}</small>` : ''}</span>
   <b class="${m.tipo === 'ingreso' ? 'green' : ''}">${m.tipo === 'ingreso' ? '+' : '−'}${money(m.monto)}</b>
   ${m.estado === 'pendiente' ? `<button class="btn sm" data-ok="${m.id}">${m.tipo === 'ingreso' ? 'Cobrado' : 'Pagado'}</button>` : ''}
   <button class="btn sm ghost" data-edm="${m.id}" aria-label="Editar">✎</button></li>`;
@@ -245,7 +245,7 @@ function cuentasHtml() {
     <h2 class="mes-tit">${esc(mesLabel(mes))} ${futuro ? '<small class="chip" style="--c:var(--blue, #2563EB)">planificado</small>' : pasado ? '<small class="chip" style="--c:var(--ink-3, #8A9AB0)">pasado · editable</small>' : '<small class="chip" style="--c:var(--orange, #FF6B2C)">este mes</small>'}</h2>
     <div class="stats4">
       <div class="card stat"><span>Fijos del mes</span><b>${money(R.totalFijos)}</b><small>${R.totalFijos === Ra.totalFijos ? 'igual que ' + MESES[Number(ant.slice(5)) - 1] : `${R.totalFijos > Ra.totalFijos ? '▲' : '▼'} ${money(Math.abs(R.totalFijos - Ra.totalFijos))} vs ${MESES[Number(ant.slice(5)) - 1]}`}</small></div>
-      <div class="card stat"><span>Fijos pagados</span><b class="green">${money(R.fijosPagados)}</b><small>${R.fijosAct.filter(R.pagadoFijo).length} de ${R.fijosAct.length}</small></div>
+      <div class="card stat"><span>Fijos pagados</span><b class="green">${money(R.fijosPagados)}</b><small>${R.fijosAct.length - R.fijosPend.length} de ${R.fijosAct.length} cubiertos</small></div>
       <div class="card stat"><span>Falta pagar</span><b class="${R.fijosPend.length ? 'red' : ''}">${money(sum(R.fijosPend, (f) => f.monto))}</b><small>${R.fijosPend.length} fijos</small></div>
       <div class="card stat"><span>Día a día</span><b>${money(tVar)}</b><small>${vars.length} gastos</small></div>
     </div>
@@ -255,9 +255,11 @@ function cuentasHtml() {
       ${nuevos.length || terminan.length ? `<p class="sm">${nuevos.length ? `🆕 Empiezan este mes: ${nuevos.map((f) => esc(f.concepto)).join(', ')}. ` : ''}${terminan.length ? `👋 Dejaron de estar: ${terminan.map((f) => esc(f.concepto)).join(', ')}.` : ''}</p>` : ''}
       <ul class="list">${R.fijosAct.map((f) => { const p = R.pagadoFijo(f); const mm = L.montoFijoMes(f, mes); const ma = L.fijoVigente(f, ant) ? L.montoFijoMes(f, ant) : null;
         const solo = (S.fijosMontos || []).some((x) => x.fijo_id === f.id && x.solo_mes && x.mes === mes);
-        return `<li class="fijo ${p ? 'pago' : ''}"><span class="t">${esc(f.concepto)}${f.dia_vto ? ` <small class="muted">vence el ${f.dia_vto}</small>` : ''}${solo ? ' <small class="chip" style="--c:var(--amber)">solo este mes</small>' : ma !== null && ma !== mm ? ` <small class="${mm > ma ? 'red' : 'green'}">${mm > ma ? '▲' : '▼'} antes ${money(ma)}</small>` : ''}</span>
-        <b>${money(p?.monto ?? mm)}</b>
-        ${futuro ? '' : `<button class="btn sm ${p ? 'ok' : ''}" data-fijo="${f.id}">${p ? '✓ Pagado' : 'Pagar'}</button>`}<button class="btn sm ghost" data-fijo-edit="${f.id}" aria-label="Editar ${esc(f.concepto)}">✎</button></li>`; }).join('') || vacio('Sin gastos fijos este mes. Agregá el primero.')}</ul>
+        const cons = L.consumoFijo(f, mes); const queda = mm - cons; const cubierto = !p && cons > 0 && queda <= 0;
+        const consHtml = cons > 0 ? `<span class="consumo"><span class="cbar"><i style="width:${Math.min(100, Math.round((cons / (mm || 1)) * 100))}%;${queda < 0 ? 'background:var(--red)' : ''}"></i></span><small class="${queda < 0 ? 'red' : 'muted'}">Llevás ${money(cons)} de ${money(mm)} · ${queda >= 0 ? `quedan ${money(queda)}` : `te pasaste ${money(-queda)}`}</small></span>` : '';
+        return `<li class="fijo ${p || cubierto ? 'pago' : ''}"><span class="t">${esc(f.concepto)}${f.dia_vto ? ` <small class="muted">vence el ${f.dia_vto}</small>` : ''}${solo ? ' <small class="chip" style="--c:var(--amber)">solo este mes</small>' : ma !== null && ma !== mm ? ` <small class="${mm > ma ? 'red' : 'green'}">${mm > ma ? '▲' : '▼'} antes ${money(ma)}</small>` : ''}${consHtml}</span>
+        <b>${money(p ? Number(p.monto) + cons : mm)}</b>
+        ${futuro ? '' : cubierto ? '<span class="btn sm ok" aria-disabled="true">✓ Cubierto</span>' : `<button class="btn sm ${p ? 'ok' : ''}" data-fijo="${f.id}">${p ? '✓ Pagado' : cons > 0 ? 'Pagar resto' : 'Pagar'}</button>`}<button class="btn sm ghost" data-fijo-edit="${f.id}" aria-label="Editar ${esc(f.concepto)}">✎</button></li>`; }).join('') || vacio('Sin gastos fijos este mes. Agregá el primero.')}</ul>
       <p class="muted sm">Cada fijo se repite solo en los meses siguientes. Con ✎ cambiás el monto de este mes solo o de este mes en adelante, o lo das de baja.</p>
     </section>
     <section class="card">
@@ -269,6 +271,7 @@ function cuentasHtml() {
       <ul class="list movs mt">${R.movs.filter((m) => m.tipo === 'gasto').map((m) => movLi(m, true)).join('') || vacio(futuro ? 'Podés anotar gastos que ya sabés que vas a tener.' : 'Sin gastos del día a día este mes.')}</ul>
     </section>
   </div>
+  ${futuro ? '' : presupuestoHtml(R, mes)}
   <section class="card">
     <h2>Pendientes de pagar o cobrar</h2>
     <ul class="list movs">${pend.map((m) => movLi(m, true)).join('') || vacio('Nada pendiente de pagar ni cobrar.')}</ul>
@@ -388,6 +391,29 @@ function editarGymGasto(g, rerender) {
   });
 }
 
+// ---------- Presupuesto vs real: cada fijo es un presupuesto; lo real = lo pagado + los gastos del día atados ----------
+function presupuestoHtml(R, mes) {
+  const filas = R.fijosAct.map((f) => { const pres = L.montoFijoMes(f, mes); const p = R.pagadoFijo(f); const cons = L.consumoFijo(f, mes);
+    const real = (p ? Number(p.monto) : 0) + cons; const pct = pres > 0 ? real / pres : (real > 0 ? 2 : 0);
+    const est = real > pres ? ['red', `Te pasaste ${money(real - pres)}`] : pct >= 0.85 && !p ? ['amber', `Cerca del límite · quedan ${money(pres - real)}`] : real === 0 ? ['muted', 'Todavía sin pagar'] : ['green', real < pres ? `OK · ${p ? 'ahorraste' : 'quedan'} ${money(pres - real)}` : 'OK · justo'];
+    return { f, pres, real, pct, est }; }).sort((a, b) => (b.real - b.pres) - (a.real - a.pres));
+  const fuera = R.movs.filter((m) => m.tipo === 'gasto' && m.estado === 'hecho' && !m.fijo_id);
+  const tPres = sum(filas, (x) => x.pres); const tReal = sum(filas, (x) => x.real); const tFuera = sum(fuera, (m) => m.monto);
+  const pasados = filas.filter((x) => x.real > x.pres);
+  const col = (c) => (c === 'red' ? 'var(--red)' : c === 'amber' ? 'var(--amber)' : c === 'green' ? 'var(--green)' : 'var(--ink-3, #8A9AB0)');
+  const concl = [];
+  if (pasados.length) concl.push(`🔴 Te pasaste en ${pasados.length === 1 ? esc(pasados[0].f.concepto) : pasados.length + ' fijos'} por ${money(sum(pasados, (x) => x.real - x.pres))} en total.`);
+  else if (tReal) concl.push('🟢 Ningún fijo se pasó de lo presupuestado.');
+  if (tFuera) concl.push(`🟡 Gastaste ${money(tFuera)} fuera de presupuesto (gastos del día que no descuentan de ningún fijo). ${tPres ? `Es el ${Math.round((tFuera / tPres) * 100)}% de tus fijos.` : ''}`);
+  concl.push(`Total: presupuestaste ${money(tPres)} y llevás ${money(tReal + tFuera)} gastados (${money(tReal)} dentro de fijos + ${money(tFuera)} fuera).`);
+  return `<section class="card ppto">
+    <div class="row sp"><h2>Presupuesto vs real</h2><b class="${tReal + tFuera > tPres ? 'red' : ''}">${money(tReal + tFuera)} <small class="muted">de ${money(tPres)}</small></b></div>
+    <div class="analisis-concl">${concl.map((c) => `<p class="sm">${c}</p>`).join('')}</div>
+    <ul class="list">${filas.map((x) => `<li><span class="t">${esc(x.f.concepto)}<span class="consumo"><span class="cbar"><i style="width:${Math.min(100, Math.round(x.pct * 100))}%;background:${col(x.est[0])}"></i></span><small style="color:${col(x.est[0])}">${x.est[1]}</small></span></span><b>${money(x.real)} <small class="muted">/ ${money(x.pres)}</small></b></li>`).join('') || vacio('Sin gastos fijos este mes.')}</ul>
+    ${fuera.length ? `<h3 class="mt">Fuera de presupuesto <small class="muted">${money(tFuera)}</small></h3><div>${catBars(porCat(fuera), tFuera)}</div>` : ''}
+  </section>`;
+}
+
 // ---------- Editor de movimientos ----------
 function editarMov(m, tipo, rerender) {
   const t = m?.tipo || tipo; const existe = !!m?.id; const cats = t === 'gasto' ? catsGasto() : CAT_INGRESO;
@@ -398,17 +424,24 @@ function editarMov(m, tipo, rerender) {
     <label>Detalle<input name="detalle" value="${esc(m?.detalle || '')}" placeholder="${t === 'gasto' ? 'Ej: Coto, corte de pelo, Uber al centro' : 'Ej: clase particular de Juan'}"></label>
     <label>Categoría<input name="categoria" list="dl-cats" value="${esc(catAct)}" required></label>
     <datalist id="dl-cats">${[...new Set([...cats, ...S.movs.filter((x) => x.tipo === t).map((x) => x.categoria).filter(Boolean)])].map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
+    ${t === 'gasto' ? `<label>Descuenta del gasto fijo<select name="fijo"><option value="">Ninguno (gasto suelto)</option></select><small class="muted">Si el nombre coincide con un fijo (ej: Comida → Comida MES) lo elijo solo. Podés cambiarlo.</small></label>` : ''}
     <div class="row g"><label>Medio<select name="medio">${['Transferencia', 'Efectivo', 'Tarjeta', 'Mercado Pago'].map((x) => `<option ${x === m?.medio ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
     <label>Estado<select name="estado"><option value="hecho">${t === 'gasto' ? 'Pagado' : 'Cobrado'}</option><option value="pendiente" ${m?.estado === 'pendiente' ? 'selected' : ''}>${t === 'gasto' ? 'A pagar' : 'A cobrar'}</option></select></label></div>
     <div class="row sp"><button class="btn primary">Guardar</button>${existe ? '<button type="button" class="btn ghost red" id="b-mdel">Borrar</button>' : ''}</div></form>`, (md) => {
     const f = md.querySelector('#f-m');
+    let tocado = existe;
+    const llenarFijos = () => { if (!f.fijo) return; const mes = mesDe(f.fecha.value || hoy()); const act = f.fijo.value || m?.fijo_id || '';
+      const fs = S.fijos.filter((x) => L.fijoVigente(x, mes) || x.id === m?.fijo_id);
+      f.fijo.innerHTML = '<option value="">Ninguno (gasto suelto)</option>' + fs.map((x) => `<option value="${x.id}">${esc(x.concepto)}</option>`).join('');
+      f.fijo.value = tocado ? (fs.some((x) => x.id === act) ? act : '') : (L.fijoSugerido(f.detalle.value, f.categoria.value, f.fecha.value)?.id || ''); };
+    if (f.fijo) { llenarFijos(); f.fijo.onchange = () => { tocado = true; }; f.detalle.oninput = llenarFijos; f.categoria.oninput = llenarFijos; f.fecha.onchange = llenarFijos; }
     md.querySelectorAll('[data-t]').forEach((b) => b.onclick = () => {
       if (b.dataset.t === t) return;
       editarMov({ ...(m || {}), tipo: b.dataset.t, monto: f.monto.value, fecha: f.fecha.value, detalle: f.detalle.value, categoria: '', estado: f.estado.value }, b.dataset.t, rerender);
     });
     f.onsubmit = async (e) => {
       e.preventDefault();
-      const row = { tipo: t, monto: Number(f.monto.value), fecha: f.fecha.value, detalle: f.detalle.value.trim() || null, categoria: f.categoria.value.trim() || 'Otros', medio: f.medio.value, estado: f.estado.value };
+      const row = { tipo: t, monto: Number(f.monto.value), fecha: f.fecha.value, detalle: f.detalle.value.trim() || null, categoria: f.categoria.value.trim() || 'Otros', medio: f.medio.value, estado: f.estado.value, fijo_id: (t === 'gasto' && f.fijo?.value) || null };
       if (!(row.monto > 0)) return toast('Poné un monto', true);
       const orig = existe && S.movs.find((x) => x.id === m.id);
       const r = orig ? await sb.from('movimientos').update(row).eq('id', orig.id).select().single() : await sb.from('movimientos').insert(row).select().single();
@@ -428,7 +461,7 @@ function editarMov(m, tipo, rerender) {
 }
 
 async function pagarFijo(f, mes, rerender) {
-  modal(`Pagar ${f.concepto}`, `<form id="f-fp" class="stack"><label>Monto pagado en ${esc(mesLabel(mes))}<input name="monto" type="number" inputmode="decimal" value="${L.montoFijoMes(f, mes)}" required></label><button class="btn primary">Marcar pagado</button></form>`, (m) => {
+  modal(`Pagar ${f.concepto}`, `<form id="f-fp" class="stack"><label>${L.consumoFijo(f, mes) > 0 ? `<p class="muted sm">Ya gastaste ${money(L.consumoFijo(f, mes))} del día a día en esto. Poné solo lo que pagás ahora.</p>` : ''}<label>Monto pagado en ${esc(mesLabel(mes))}<input name="monto" type="number" inputmode="decimal" value="${Math.max(0, L.montoFijoMes(f, mes) - L.consumoFijo(f, mes))}" required></label><button class="btn primary">Marcar pagado</button></form>`, (m) => {
     m.querySelector('#f-fp').onsubmit = async (e) => {
       e.preventDefault();
       const r = await sb.from('fijos_pagos').insert({ fijo_id: f.id, mes, monto: Number(e.target.monto.value) }).select().single();
@@ -461,11 +494,12 @@ export function mount(v, rerender) {
   const fr = v.querySelector('#f-rapido'); if (fr) fr.onsubmit = async (e) => {
     e.preventDefault();
     const row = { tipo: 'gasto', monto: Number(fr.monto.value), categoria: fr.categoria.value, detalle: fr.detalle.value.trim() || null, fecha: sel, medio: 'Efectivo', estado: 'hecho' };
+    row.fijo_id = L.fijoSugerido(row.detalle, row.categoria, row.fecha)?.id || null;
     if (!(row.monto > 0)) return toast('Poné un monto', true);
     const r = await sb.from('movimientos').insert(row).select().single();
     if (r.error) return toast(errorMsg(r.error), true);
     S.movs.unshift(r.data); S.movs.sort((a, b) => (a.fecha < b.fecha ? 1 : -1));
-    await revisarAutomaticos(); toast(`−${money(row.monto)} en ${row.categoria}. +2 XP`); rerender();
+    await revisarAutomaticos(); toast(`−${money(row.monto)} en ${row.categoria}${row.fijo_id ? ' · descontado de ' + S.fijos.find((x) => x.id === row.fijo_id).concepto : ''}. +2 XP`); rerender();
   };
   on('#b-pres', () => modal('Presupuesto mensual', `<form id="f-pr" class="stack"><label>¿Cuánto querés gastar como máximo en el día a día por mes? (sin contar fijos)<input name="p" type="number" inputmode="decimal" min="0" value="${S.perfil?.presupuesto_mes ?? ''}"></label>
     <p class="muted sm">Dejalo vacío para no usar presupuesto.</p><button class="btn primary">Guardar</button></form>`, (m) => {
@@ -541,11 +575,12 @@ export function mount(v, rerender) {
   const fv = v.querySelector('#f-var'); if (fv) fv.onsubmit = async (e) => {
     e.preventDefault();
     const row = { tipo: 'gasto', monto: Number(fv.monto.value), detalle: fv.detalle.value.trim() || null, categoria: fv.categoria.value, fecha: fv.fecha.value, medio: 'Efectivo', estado: 'hecho' };
+    row.fijo_id = L.fijoSugerido(row.detalle, row.categoria, row.fecha)?.id || null;
     if (!(row.monto > 0)) return toast('Poné un monto', true);
     const r = await sb.from('movimientos').insert(row).select().single();
     if (r.error) return toast(errorMsg(r.error), true);
     S.movs.unshift(r.data); S.movs.sort((a, b) => (a.fecha < b.fecha ? 1 : -1));
-    await revisarAutomaticos(); toast(`−${money(row.monto)} en ${row.categoria}`); rerender();
+    await revisarAutomaticos(); toast(`−${money(row.monto)} en ${row.categoria}${row.fijo_id ? ' · descontado de ' + S.fijos.find((x) => x.id === row.fijo_id).concepto : ''}`); rerender();
   };
   on('#b-gf-new', () => editarGymFijo(null, rerender));
   on('[data-gf-ed]', (b) => editarGymFijo(S.gymFijos.find((x) => x.id === b.dataset.gfEd), rerender));

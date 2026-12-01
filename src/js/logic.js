@@ -101,6 +101,17 @@ export function montoFijoMes(f, mes) {
   const prev = xs.filter((x) => !x.solo_mes && x.mes <= mes).sort((a, b) => (a.mes < b.mes ? 1 : -1))[0];
   return Number(prev ? prev.monto : f.monto);
 }
+// Un gasto del día puede descontar de un fijo (ej: "Comida MES" funciona como presupuesto y cada compra lo consume).
+const normNom = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\(.*?\)/g, ' ')
+  .replace(/[^a-z0-9 ]+/g, ' ').replace(/\b(mes|mensual|del|de|la|el)\b/g, ' ').replace(/\s+/g, ' ').trim();
+export const consumoFijo = (f, mes) => sum(S.movs.filter((m) => m.fijo_id === f.id && m.tipo === 'gasto' && m.estado === 'hecho' && mesDe(m.fecha) === mes), (m) => m.monto);
+export function fijoSugerido(detalle, categoria, fecha) {
+  const mes = mesDe(fecha || hoy()); const d = ` ${normNom(detalle)} `; const c = normNom(categoria);
+  const fs = S.fijos.filter((f) => fijoVigente(f, mes) && !S.fijosPagos.some((p) => p.fijo_id === f.id && p.mes === mes))
+    .map((f) => ({ f, n: normNom(f.concepto) })).filter((x) => x.n.length >= 3);
+  const hit = fs.find((x) => d.includes(` ${x.n} `)) || fs.find((x) => c && c === x.n);
+  return hit ? hit.f : null;
+}
 export function resumenMes(mes) {
   const bbIng = S.ingBB.filter((x) => mesDe(x.fecha) === mes);
   const bbBruto = sum(bbIng, (x) => x.monto);
@@ -115,7 +126,8 @@ export function resumenMes(mes) {
   const pagos = S.fijosPagos.filter((p) => p.mes === mes);
   const pagadoFijo = (f) => pagos.find((p) => p.fijo_id === f.id);
   const fijosPagados = sum(fijosAct.filter(pagadoFijo), (f) => pagadoFijo(f).monto ?? montoFijoMes(f, mes));
-  const fijosPend = fijosAct.filter((f) => !pagadoFijo(f)).map((f) => ({ ...f, monto: montoFijoMes(f, mes) }));
+  // Si un fijo tiene gastos del día atados, lo que falta es el presupuesto menos lo ya gastado (no se cuenta dos veces).
+  const fijosPend = fijosAct.filter((f) => !pagadoFijo(f)).map((f) => { const pres = montoFijoMes(f, mes); const cons = consumoFijo(f, mes); return { ...f, presupuesto: pres, consumido: cons, monto: Math.max(0, pres - cons) }; }).filter((f) => f.monto > 0);
   const ingresos = bbNeto + sum(ingManual, (x) => x.monto);
   const gastos = sum(gastosVar, (x) => x.monto) + fijosPagados;
   return {

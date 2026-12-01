@@ -25,15 +25,16 @@ function presets() {
 // Una fila por movimiento: lo personal y lo del gym, con columnas pensadas para que otro agente lo entienda sin explicación
 function filasMovimientos(a, b) {
   const rows = [];
-  const add = (r) => rows.push({ Fecha: r.fecha, Mes: mesDe(r.fecha), Cuenta: r.cuenta, Tipo: r.tipo, Origen: r.origen, Categoria: r.categoria || '', Detalle: r.detalle || '', Monto: num(r.monto), 'Monto con signo': num(r.tipo === 'Ingreso' ? r.monto : -r.monto), Medio: r.medio || '', Estado: r.estado });
-  S.movs.filter((m) => m.fecha >= a && m.fecha <= b).forEach((m) => add({ fecha: m.fecha, cuenta: 'Personal', tipo: m.tipo === 'ingreso' ? 'Ingreso' : 'Gasto', origen: 'Día a día', categoria: m.categoria, detalle: m.detalle, monto: m.monto, medio: m.medio, estado: m.estado === 'hecho' ? (m.tipo === 'ingreso' ? 'Cobrado' : 'Pagado') : (m.tipo === 'ingreso' ? 'A cobrar' : 'A pagar') }));
+  const add = (r) => rows.push({ Fecha: r.fecha, Mes: mesDe(r.fecha), Cuenta: r.cuenta, Tipo: r.tipo, Origen: r.origen, Categoria: r.categoria || '', Detalle: r.detalle || '', Monto: num(r.monto), 'Monto con signo': num(r.tipo === 'Ingreso' ? r.monto : -r.monto), Medio: r.medio || '', Estado: r.estado, 'Descuenta del fijo': r.fijo || '' });
+  S.movs.filter((m) => m.fecha >= a && m.fecha <= b).forEach((m) => add({ fecha: m.fecha, cuenta: 'Personal', tipo: m.tipo === 'ingreso' ? 'Ingreso' : 'Gasto', origen: 'Día a día', categoria: m.categoria, detalle: m.detalle, monto: m.monto, medio: m.medio, fijo: m.fijo_id ? (S.fijos.find((f) => f.id === m.fijo_id)?.concepto || '') : '', estado: m.estado === 'hecho' ? (m.tipo === 'ingreso' ? 'Cobrado' : 'Pagado') : (m.tipo === 'ingreso' ? 'A cobrar' : 'A pagar') }));
   for (const mes of mesesEntre(a, b)) {
     if (mes > mesDe(hoy())) continue;
     S.fijos.filter((f) => L.fijoVigente(f, mes)).forEach((f) => {
       const p = S.fijosPagos.find((x) => x.fijo_id === f.id && x.mes === mes);
       const dia = Math.min(f.dia_vto || 1, parse(finMes(mes)).getDate()); const fecha = `${mes}-${String(dia).padStart(2, '0')}`;
       if (fecha < a || fecha > b) return;
-      add({ fecha, cuenta: 'Personal', tipo: 'Gasto', origen: 'Gasto fijo', categoria: 'Gastos fijos', detalle: f.concepto, monto: p?.monto ?? L.montoFijoMes(f, mes), estado: p ? 'Pagado' : 'A pagar' });
+      const resto = Math.max(0, L.montoFijoMes(f, mes) - L.consumoFijo(f, mes)); if (!p && !resto) return; // ya cubierto con gastos del día
+      add({ fecha, cuenta: 'Personal', tipo: 'Gasto', origen: 'Gasto fijo', categoria: 'Gastos fijos', detalle: f.concepto, monto: p?.monto ?? resto, estado: p ? 'Pagado' : 'A pagar' });
     });
     const G = L.costosGym(mes, true);
     G.fijos.forEach((x) => { const fecha = `${mes}-01`; if (fecha >= a && fecha <= b) add({ fecha, cuenta: 'Gym', tipo: 'Gasto', origen: 'Costo fijo del gym', categoria: 'Costos del gym', detalle: x.f.concepto, monto: x.monto, estado: 'Pagado' }); });
