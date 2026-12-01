@@ -118,7 +118,7 @@ export function fijoSugerido(detalle, categoria, fecha) {
     if (d && d === n) p = 100;
     else if (d && n.length >= 3 && ` ${d} `.includes(` ${n} `)) p = 80;
     else if (d && d.length >= 3 && ` ${n} `.includes(` ${d} `)) p = 70;
-    else { const comun = wd.filter((w) => wf.includes(w)).length; if (comun) p = 40 + comun * 5; else if (c && (c === n || wc.some((w) => wf.includes(w)))) p = 30; }
+    else { const comun = wd.filter((w) => wf.includes(w)).length; if (comun) p = 40 + comun * 5; else if (c && c === n) p = 35; else if (wc.some((w) => wf.includes(w))) p = 20 - wf.length; }
     if (p > pts) { pts = p; mejor = f; }
   }
   return mejor;
