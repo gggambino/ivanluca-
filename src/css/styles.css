@@ -387,3 +387,7 @@ li.fijo.pago .t{color:var(--ink-2)}
 .cbar{display:block;height:5px;border-radius:3px;background:var(--line, #E3E8EF);overflow:hidden;max-width:260px}
 .cbar i{display:block;height:100%;background:var(--blue, #2563EB);border-radius:3px}
 .ppto .list li .t{flex:1;min-width:0}
+.fijos-tot{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;padding-top:10px;border-top:2px solid var(--line, #E3E8EF)}
+.fijos-tot>div{display:flex;flex-direction:column;gap:2px}
+.fijos-tot span{font-size:.8rem;color:var(--ink-3, #8A9AB0);text-transform:uppercase;letter-spacing:.04em}
+.fijos-tot b{font-size:1.25rem}

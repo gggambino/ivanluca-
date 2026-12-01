@@ -260,6 +260,8 @@ function cuentasHtml() {
         return `<li class="fijo ${p || cubierto ? 'pago' : ''}"><span class="t">${esc(f.concepto)}${f.dia_vto ? ` <small class="muted">vence el ${f.dia_vto}</small>` : ''}${solo ? ' <small class="chip" style="--c:var(--amber)">solo este mes</small>' : ma !== null && ma !== mm ? ` <small class="${mm > ma ? 'red' : 'green'}">${mm > ma ? '▲' : '▼'} antes ${money(ma)}</small>` : ''}${consHtml}</span>
         <b>${money(p ? Number(p.monto) + cons : mm)}</b>
         ${futuro ? '' : cubierto ? '<span class="btn sm ok" aria-disabled="true">✓ Cubierto</span>' : `<button class="btn sm ${p ? 'ok' : ''}" data-fijo="${f.id}">${p ? '✓ Pagado' : cons > 0 ? 'Pagar resto' : 'Pagar'}</button>`}<button class="btn sm ghost" data-fijo-edit="${f.id}" aria-label="Editar ${esc(f.concepto)}">✎</button></li>`; }).join('') || vacio('Sin gastos fijos este mes. Agregá el primero.')}</ul>
+      ${R.fijosAct.length ? (() => { const pag = sum(R.fijosAct, (f) => (R.pagadoFijo(f) ? Number(R.pagadoFijo(f).monto) : 0) + L.consumoFijo(f, mes)); const falta = sum(R.fijosPend, (f) => f.monto);
+        return `<div class="fijos-tot"><div><span>Ya pagaste</span><b class="green">${money(pag)}</b></div><div><span>Falta pagar</span><b class="${falta ? 'red' : 'green'}">${money(falta)}</b></div></div>`; })() : ''}
       <p class="muted sm">Cada fijo se repite solo en los meses siguientes. Con ✎ cambiás el monto de este mes solo o de este mes en adelante, o lo das de baja.</p>
     </section>
     <section class="card">
