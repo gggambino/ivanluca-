@@ -105,12 +105,23 @@ export function montoFijoMes(f, mes) {
 const normNom = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\(.*?\)/g, ' ')
   .replace(/[^a-z0-9 ]+/g, ' ').replace(/\b(mes|mensual|del|de|la|el)\b/g, ' ').replace(/\s+/g, ' ').trim();
 export const consumoFijo = (f, mes) => sum(S.movs.filter((m) => m.fijo_id === f.id && m.tipo === 'gasto' && m.estado === 'hecho' && mesDe(m.fecha) === mes), (m) => m.monto);
+const PALABRAS_VACIAS = new Set(['pago', 'pague', 'gasto', 'compra', 'cuota', 'mes', 'del', 'de', 'la', 'el', 'los', 'las', 'y', 'con', 'para', 'por', 'otros', 'varios']);
+const palabras = (s) => normNom(s).split(' ').filter((w) => w.length >= 3 && !PALABRAS_VACIAS.has(w));
+// Busca el fijo que más se parece: nombre igual o contenido, o alguna palabra en común (ej: "youtube" → "Claude + gemini + youtube").
 export function fijoSugerido(detalle, categoria, fecha) {
-  const mes = mesDe(fecha || hoy()); const d = ` ${normNom(detalle)} `; const c = normNom(categoria);
-  const fs = S.fijos.filter((f) => fijoVigente(f, mes) && !S.fijosPagos.some((p) => p.fijo_id === f.id && p.mes === mes))
-    .map((f) => ({ f, n: normNom(f.concepto) })).filter((x) => x.n.length >= 3);
-  const hit = fs.find((x) => d.includes(` ${x.n} `)) || fs.find((x) => c && c === x.n);
-  return hit ? hit.f : null;
+  const mes = mesDe(fecha || hoy()); const d = normNom(detalle); const c = normNom(categoria); const wd = palabras(detalle); const wc = palabras(categoria);
+  let mejor = null; let pts = 0;
+  for (const f of S.fijos) {
+    if (!fijoVigente(f, mes) || S.fijosPagos.some((p) => p.fijo_id === f.id && p.mes === mes)) continue;
+    const n = normNom(f.concepto); const wf = palabras(f.concepto); if (!n) continue;
+    let p = 0;
+    if (d && d === n) p = 100;
+    else if (d && n.length >= 3 && ` ${d} `.includes(` ${n} `)) p = 80;
+    else if (d && d.length >= 3 && ` ${n} `.includes(` ${d} `)) p = 70;
+    else { const comun = wd.filter((w) => wf.includes(w)).length; if (comun) p = 40 + comun * 5; else if (c && (c === n || wc.some((w) => wf.includes(w)))) p = 30; }
+    if (p > pts) { pts = p; mejor = f; }
+  }
+  return mejor;
 }
 export function resumenMes(mes) {
   const bbIng = S.ingBB.filter((x) => mesDe(x.fecha) === mes);

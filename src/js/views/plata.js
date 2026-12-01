@@ -429,7 +429,7 @@ function editarMov(m, tipo, rerender) {
     <label>Estado<select name="estado"><option value="hecho">${t === 'gasto' ? 'Pagado' : 'Cobrado'}</option><option value="pendiente" ${m?.estado === 'pendiente' ? 'selected' : ''}>${t === 'gasto' ? 'A pagar' : 'A cobrar'}</option></select></label></div>
     <div class="row sp"><button class="btn primary">Guardar</button>${existe ? '<button type="button" class="btn ghost red" id="b-mdel">Borrar</button>' : ''}</div></form>`, (md) => {
     const f = md.querySelector('#f-m');
-    let tocado = existe;
+    let tocado = existe && !!m?.fijo_id;
     const llenarFijos = () => { if (!f.fijo) return; const mes = mesDe(f.fecha.value || hoy()); const act = f.fijo.value || m?.fijo_id || '';
       const fs = S.fijos.filter((x) => L.fijoVigente(x, mes) || x.id === m?.fijo_id);
       f.fijo.innerHTML = '<option value="">Ninguno (gasto suelto)</option>' + fs.map((x) => `<option value="${x.id}">${esc(x.concepto)}</option>`).join('');
