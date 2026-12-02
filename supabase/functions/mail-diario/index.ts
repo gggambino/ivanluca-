@@ -1,6 +1,8 @@
 // Mail diario de las 7 AM (Argentina). Lo dispara pg_cron con un token interno.
 // Necesita el secreto RESEND_API_KEY (lo carga Ivan en el panel de Supabase).
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
+// @ts-ignore módulo JS compartido con la app
+import { revisarEntrenos, esDiaRevision } from './revision.js';
 
 const AREAS: Record<string, { l: string; c: string }> = {
   salud: { l: 'Salud', c: '#E5484D' }, ingresos: { l: 'Ingresos', c: '#2E9E55' }, proyectos: { l: 'Proyectos', c: '#3F7AC8' },
@@ -123,11 +125,24 @@ Deno.serve(async (req) => {
       ]) + '<p style="font:13px Arial;color:#777;margin:8px 0 0">El análisis completo está en Plata > Mes.</p>');
     }
 
+    // Días 1 y 16: revisión de los entrenos de los 15 días anteriores
+    let revEnt = '';
+    if (esDiaRevision(hoy)) {
+      const [epq, enq] = await Promise.all([q('entreno_plan').gte('fecha', addDias(hoy, -16)).lte('fecha', hoy), q('entrenos')]);
+      const R: any = revisarEntrenos(epq.data || [], enq.data || [], addDias(hoy, -1));
+      revEnt = sec('Revisión de entrenos · 15 días', ul([
+        li(`<b>${R.hechos}</b> ${R.hechos === 1 ? 'entreno hecho' : 'entrenos hechos'}${R.planificados ? ` de ${R.planificados} planificados` : ''}${R.rutinas.length ? ': ' + R.rutinas.map((r: any) => `${esc(r.titulo)} ×${r.n}`).join(', ') : ''}.`),
+        ...R.alertas.map((t: string) => li(`⚠️ ${esc(t)}`)),
+        ...R.bien.map((t: string) => li(`✅ ${esc(t)}`)),
+        ...(R.hechos ? [li(`<b>${esc(R.consejo)}</b>`)] : []),
+      ]) + '<p style="font:13px Arial;color:#777;margin:8px 0 0">El detalle por grupo muscular está en Salud > Rutinas.</p>');
+    }
 
     const html = `<div style="max-width:560px;margin:0 auto;padding:24px;background:#ffffff;font-family:Arial,sans-serif;color:#1a1a1a">
       <div style="font:900 26px Arial;letter-spacing:1px;color:#0B1F3A">IVAN <span style="color:#FF6B2C">LUCA</span></div>
       <div style="color:#777;font-size:14px;margin-top:2px">${DIAS[dia]} ${d.getUTCDate()} de ${MESES[d.getUTCMonth()]} · racha ${racha} ${racha === 1 ? 'día' : 'días'} 🔥</div>
       ${cierre}
+      ${revEnt}
       ${sec('Estructura del día', linea.length ? `<table style="border-collapse:collapse;width:100%;font:14px Arial">${linea.map((b) => `<tr><td style="padding:6px 10px 6px 0;color:#7A8AA0;white-space:nowrap;border-left:3px solid ${b.c};padding-left:10px">${b.h}${b.h2 ? '–' + b.h2 : ''}</td><td style="padding:6px 0">${b.t}</td></tr>`).join('')}</table>` : '<p style="color:#777">Día libre en la agenda.</p>')}
       ${sec('Tareas de hoy', ul([
         ...tkHoy.filter((t: any) => !t.hora).map((t: any) => li(`☐ ${t.prioridad === 1 ? '<b style="color:#FF6B2C">!</b> ' : ''}${esc(t.titulo)}`)),

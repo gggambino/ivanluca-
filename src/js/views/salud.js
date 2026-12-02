@@ -3,6 +3,7 @@ import { esc, hoy, fecha, fechaLarga, addDias, parse, DIAS, DIAS_C } from '../ut
 import * as L from '../logic.js';
 import { toast, errorMsg, vacio, bar, modal, cerrarModal } from '../ui.js';
 import * as E from './entrenos.js';
+import { revisarEntrenos, esDiaRevision } from '../revision.js';
 
 let tab = 'dia';
 let sel = hoy();
@@ -37,6 +38,7 @@ function diaHtml() {
   const freq = {}; for (const c of S.comidas) { const key = c.descripcion.trim().toLowerCase(); (freq[key] ||= { n: 0, c }).n++; freq[key].c = c; }
   const top = Object.values(freq).sort((a, b) => b.n - a.n).slice(0, 8).map((x) => x.c);
   return `${navFecha(fechaLarga(f) + (f === hoy() ? ' · hoy' : ''), 1)}
+  ${f === hoy() && esDiaRevision(f) ? revisionHtml(addDias(f, -1), '🔁 Revisión quincenal de entrenos') : ''}
   <div class="grid2">
     <section class="card">
       <div class="row sp"><h2>Entreno</h2>${p ? `<button class="btn sm ${p.hecho ? 'ok' : 'primary'}" data-hecho="${f}">${p.hecho ? '✓ Hecho' : 'Marcar hecho'}</button>` : ''}</div>
@@ -117,10 +119,24 @@ function pesoCard(pesos) {
 }
 
 // ---------- Rutinas ----------
+// Revisión quincenal: en Rutinas siempre (últimos 15 días hasta hoy); en Día, el 1 y el 16 (los 15 días anteriores)
+function revisionHtml(hasta, titulo) {
+  const R = revisarEntrenos(S.entPlan, S.entrenos, hasta); const maxG = Math.max(1, ...R.grupos.map((x) => x.n));
+  return `<section class="card revision">
+    <div class="row sp"><h2>${titulo}</h2><span class="muted sm">${fecha(R.desde)} al ${fecha(R.hasta)}</span></div>
+    <p class="sm"><b>${R.hechos}</b> ${R.hechos === 1 ? 'entreno hecho' : 'entrenos hechos'}${R.planificados ? ` de ${R.planificados} planificados` : ''}${R.rutinas.length ? ` · ${R.rutinas.map((r) => `${esc(r.titulo)} ×${r.n}`).join(', ')}` : ''}</p>
+    ${R.hechos ? `<div class="rev-grupos">${R.grupos.map((x) => `<div class="rg ${x.n ? '' : 'cero'}"><span>${esc(x.k)}</span><span class="cbar"><i style="width:${Math.round((x.n / maxG) * 100)}%"></i></span><b>${x.n}</b></div>`).join('')}</div><p class="muted sm">Sesiones que trabajaron cada área (según el texto de tus rutinas).</p>` : ''}
+    ${R.alertas.map((t) => `<p class="sm rev-a">⚠️ ${esc(t)}</p>`).join('')}
+    ${R.bien.map((t) => `<p class="sm rev-b">✅ ${esc(t)}</p>`).join('')}
+    ${R.hechos ? `<p class="sm"><b>${esc(R.consejo)}</b></p>` : ''}
+  </section>`;
+}
+
 function rutinasHtml() {
   const P = S.perfil || {}; const xs = E.activos();
   const usos = (id) => S.entPlan.filter((p) => p.entreno_id === id && p.hecho).length;
-  return `<div class="row sp"><p class="muted sm">Tu biblioteca. Cada rutina es un texto libre: escribila como quieras y copiala tal cual a WhatsApp.</p><button class="btn primary" id="b-newr">+ Nueva rutina</button></div>
+  return `${revisionHtml(hoy(), 'Revisión de tus entrenos · últimos 15 días')}
+  <div class="row sp"><p class="muted sm">Tu biblioteca. Cada rutina es un texto libre: escribila como quieras y copiala tal cual a WhatsApp.</p><button class="btn primary" id="b-newr">+ Nueva rutina</button></div>
   <div class="rutinas">${xs.map((e) => `<section class="card">
     <div class="row sp"><h2>${esc(e.titulo)}</h2>${chipFoco(e)}</div>
     ${E.bloquesHtml(e)}
