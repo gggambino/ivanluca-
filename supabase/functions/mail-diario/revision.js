@@ -1,7 +1,7 @@
 // Revisión de entrenamientos de los últimos 15 días. Pura (sin imports): la usan la app y el mail diario.
 // Este archivo está copiado igual en supabase/functions/mail-diario/revision.js: si cambiás uno, cambiá el otro.
 
-const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 const GRUPOS = {
   Piernas: ['sentadilla', 'prensa', 'zancada', 'estocada', 'bulgara', 'peso muerto', 'hip thrust', 'gemelo', 'cuadricep', 'isquio', 'pierna', 'step up', 'sillon', 'goblet', 'femoral', 'gluteo', 'aductor', 'abductor'],
