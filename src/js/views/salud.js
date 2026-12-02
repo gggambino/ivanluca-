@@ -4,6 +4,7 @@ import * as L from '../logic.js';
 import { toast, errorMsg, vacio, bar, modal, cerrarModal } from '../ui.js';
 import * as E from './entrenos.js';
 import { revisarEntrenos, esDiaRevision } from '../revision.js';
+import * as PlanS from './plansalud.js';
 
 let tab = 'dia';
 let sel = hoy();
@@ -14,11 +15,11 @@ const regDel = (f) => S.salud.find((s) => s.fecha === f) || {};
 const colorK = (k) => { const m = meta(); if (!m || !k) return 'var(--ink-3)'; return k > m * 1.1 ? 'var(--red)' : k >= m * 0.9 ? 'var(--green)' : 'var(--accent)'; };
 
 export function html() {
-  const tabs = [['dia', 'Día'], ['semana', 'Semana'], ['mes', 'Mes'], ['rutinas', 'Rutinas']];
+  const tabs = [['dia', 'Día'], ['semana', 'Semana'], ['mes', 'Mes'], ['rutinas', 'Rutinas'], ['plan', 'Plan']];
   return `
   <header class="top"><div><p class="muted up">Entreno, comidas y cuerpo</p><h1>Salud</h1></div>${pesoMini()}</header>
   <nav class="tabs">${tabs.map(([k, l]) => `<a href="javascript:void 0" data-tab="${k}" class="${tab === k ? 'on' : ''}">${l}</a>`).join('')}</nav>
-  ${tab === 'dia' ? diaHtml() : tab === 'semana' ? semanaHtml() : tab === 'mes' ? mesHtml() : rutinasHtml()}`;
+  ${tab === 'dia' ? diaHtml() : tab === 'semana' ? semanaHtml() : tab === 'mes' ? mesHtml() : tab === 'plan' ? PlanS.html() : rutinasHtml()}`;
 }
 
 function pesoMini() {
@@ -143,17 +144,14 @@ function rutinasHtml() {
     <div class="row sp"><span class="muted sm">${usos(e.id) ? `Hecha ${usos(e.id)} ${usos(e.id) === 1 ? 'vez' : 'veces'}` : 'Todavía no la hiciste'}</span>
     <span class="row g0"><button class="btn sm" data-wppr="${e.id}">Copiar WhatsApp</button><button class="btn sm ghost" data-er="${e.id}" aria-label="Editar">✎</button><button class="btn sm ghost" data-dup="${e.id}">Duplicar</button><button class="btn sm ghost red" data-bor="${e.id}" aria-label="Borrar">✕</button></span></div>
   </section>`).join('') || vacio('Sin rutinas. Creá la primera.')}</div>
-  <div class="grid2">
-    <section class="card"><h2>Plan de entreno</h2><textarea id="t-ent" rows="6">${esc(P.plan_entreno || '')}</textarea></section>
-    <section class="card"><h2>Plan de dieta y suplementos</h2><textarea id="t-die" rows="6">${esc(P.plan_dieta || '')}</textarea>
-    <p class="muted sm">Ojo: el Lipo 6 Black es un quemador con estimulantes. Con doble turno y poco sueño, vale la pena revisarlo con un médico.</p></section>
-  </div>`;
+  <p class="muted sm">Tu plan de entreno, suplementación y alimentación ahora está en la pestaña <b>Plan</b>.</p>`;
 }
 
 // ---------- Eventos ----------
 export function mount(v, rerender) {
   const on = (sel_, fn) => v.querySelectorAll(sel_).forEach((b) => b.onclick = (ev) => fn(b, ev));
   on('[data-tab]', (b) => { tab = b.dataset.tab; rerender(); });
+  if (tab === 'plan') PlanS.mount(v, rerender);
   on('[data-nav]', (b) => { const n = b.dataset.nav;
     if (n.endsWith('m')) { const d = parse(sel); d.setDate(1); d.setMonth(d.getMonth() + (n.startsWith('-') ? -1 : 1)); sel = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`; }
     else sel = addDias(sel, Number(n)); rerender(); });
