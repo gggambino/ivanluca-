@@ -20,6 +20,19 @@ const gastosDe = (xs) => xs.filter((m) => m.tipo === 'gasto' && m.estado === 'he
 const ingresosDe = (xs) => xs.filter((m) => m.tipo === 'ingreso' && m.estado === 'hecho');
 const bbEntre = (a, b) => S.ingBB.filter((x) => x.fecha >= a && x.fecha <= b);
 const PRIO_ORD = { esencial: 0, deuda: 1, deseo: 2 }; const PRIO_TXT = { esencial: 'Esencial', deuda: 'Deuda', deseo: 'Deseo' };
+// Pagos de gastos fijos como registro en las listas del día a día (fecha y hora). No suman al gasto por día.
+const ymdLoc = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function pagosFijosEntre(a, b) {
+  return S.fijosPagos.map((p) => { const f = S.fijos.find((x) => x.id === p.fijo_id); if (!f) return null;
+    const ts = p.pagado_ts ? new Date(p.pagado_ts) : null; const fecha = ts ? ymdLoc(ts) : (p.pagado_en || p.mes + '-01');
+    return { p, f, fecha, hora: ts ? `${String(ts.getHours()).padStart(2, '0')}:${String(ts.getMinutes()).padStart(2, '0')}` : '', orden: p.pagado_ts || fecha }; })
+    .filter((x) => x && x.fecha >= a && x.fecha <= b).sort((x, y) => (x.orden < y.orden ? 1 : -1));
+}
+const pagoFijoLi = (x, conFecha) => `<li class="pago-fijo"><span class="dot" style="background:var(--ink-3, #8A9AB0)"></span>${conFecha ? `<span class="muted sm">${fecha(x.fecha)}</span>` : ''}
+  <span class="t">${esc(x.f.concepto)} <small class="chip" style="--c:var(--green)">Fijo pagado</small>${x.hora ? ` <small class="muted">${x.hora} h</small>` : ''}</span><b class="muted" title="Ya está en gastos fijos, no suma al gasto del día">${money(x.p.monto)}</b></li>`;
+const conPagos = (movs, pagos, conFecha) => [...movs.map((m) => ({ f: m.fecha, h: movLi(m, conFecha) })), ...pagos.map((x) => ({ f: x.fecha, h: pagoFijoLi(x, conFecha) }))]
+  .sort((a, b) => (a.f < b.f ? 1 : a.f > b.f ? -1 : 0)).map((x) => x.h).join('');
+const notaPagos = (pagos) => (pagos.length ? `<p class="muted sm">Los "Fijo pagado" son registro de cuándo pagaste: no suman al gasto del día (ya están en gastos fijos).</p>` : '');
 const porCat = (xs) => Object.entries(xs.reduce((o, m) => { const k = m.categoria || 'Otros'; o[k] = (o[k] || 0) + Number(m.monto); return o; }, {})).sort((a, b) => b[1] - a[1]);
 
 // Cuentas a pagar entre dos fechas: gastos "a pagar" con fecha en el rango (o vencidos) + fijos que vencen en el rango y no están pagados
@@ -90,7 +103,7 @@ function diaHtml() {
     </section>
   </div>
   <section class="card"><div class="row sp"><h2>Movimientos del día</h2><b>${money(ti - tg)}</b></div>
-    <ul class="list movs">${xs.map((m) => movLi(m)).join('') || vacio('Sin movimientos este día.')}</ul></section>`;
+    <ul class="list movs">${conPagos(xs, pagosFijosEntre(f, f)) || vacio('Sin movimientos este día.')}</ul>${notaPagos(pagosFijosEntre(f, f))}</section>`;
 }
 
 // ---------- Semana ----------
@@ -118,7 +131,7 @@ function semanaHtml() {
     <section class="card"><h2>Por categoría</h2>${catBars(porCat(g), tg) || vacio('Sin gastos esta semana.')}</section>
     <section class="card"><h2>Cuentas a pagar</h2><ul class="list">${cuentas.map(cuentaLi).join('') || vacio('Nada para pagar esta semana.')}</ul></section>
   </div>
-  <section class="card"><h2>Movimientos de la semana</h2><ul class="list movs">${xs.map((m) => movLi(m, true)).join('') || vacio('Sin movimientos.')}</ul></section>`;
+  <section class="card"><h2>Movimientos de la semana</h2><ul class="list movs">${conPagos(xs, pagosFijosEntre(lunes, dom), true) || vacio('Sin movimientos.')}</ul>${notaPagos(pagosFijosEntre(lunes, dom))}</section>`;
 }
 
 // ---------- Mes: estado de resultados ----------
@@ -274,7 +287,7 @@ function cuentasHtml() {
         <select name="categoria">${catsGasto().map((c) => `<option>${esc(c)}</option>`).join('')}</select>
         <input name="fecha" type="date" value="${mes === mesDe(hoy()) ? hoy() : mes + '-01'}" min="${mes}-01" max="${addDias(mesMas(mes, 1) + '-01', -1)}" required><button class="btn sm primary">Agregar</button></form>
       ${tVar ? `<div class="mt">${catBars(porCat(vars), tVar)}</div>` : ''}
-      <ul class="list movs mt">${R.movs.filter((m) => m.tipo === 'gasto').map((m) => movLi(m, true)).join('') || vacio(futuro ? 'Podés anotar gastos que ya sabés que vas a tener.' : 'Sin gastos del día a día este mes.')}</ul>
+      <ul class="list movs mt">${conPagos(R.movs.filter((m) => m.tipo === 'gasto'), pagosFijosEntre(mes + '-01', mes + '-31'), true) || vacio(futuro ? 'Podés anotar gastos que ya sabés que vas a tener.' : 'Sin gastos del día a día este mes.')}</ul>${notaPagos(pagosFijosEntre(mes + '-01', mes + '-31'))}
     </section>
   </div>
   ${futuro ? '' : presupuestoHtml(R, mes)}
@@ -470,7 +483,7 @@ async function pagarFijo(f, mes, rerender) {
   modal(`Pagar ${f.concepto}`, `<form id="f-fp" class="stack"><label>${L.consumoFijo(f, mes) > 0 ? `<p class="muted sm">Ya gastaste ${money(L.consumoFijo(f, mes))} del día a día en esto. Poné solo lo que pagás ahora.</p>` : ''}<label>Monto pagado en ${esc(mesLabel(mes))}<input name="monto" type="number" inputmode="decimal" value="${Math.max(0, L.montoFijoMes(f, mes) - L.consumoFijo(f, mes))}" required></label><button class="btn primary">Marcar pagado</button></form>`, (m) => {
     m.querySelector('#f-fp').onsubmit = async (e) => {
       e.preventDefault();
-      const r = await sb.from('fijos_pagos').insert({ fijo_id: f.id, mes, monto: Number(e.target.monto.value) }).select().single();
+      const r = await sb.from('fijos_pagos').insert({ fijo_id: f.id, mes, monto: Number(e.target.monto.value), pagado_en: hoy(), pagado_ts: new Date().toISOString() }).select().single();
       if (r.error) return toast(errorMsg(r.error), true);
       S.fijosPagos.push(r.data); cerrarModal(); toast('Pagado. +5 XP'); rerender();
     };

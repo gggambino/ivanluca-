@@ -25,16 +25,18 @@ function presets() {
 // Una fila por movimiento: lo personal y lo del gym, con columnas pensadas para que otro agente lo entienda sin explicación
 function filasMovimientos(a, b) {
   const rows = [];
-  const add = (r) => rows.push({ Fecha: r.fecha, Mes: mesDe(r.fecha), Cuenta: r.cuenta, Tipo: r.tipo, Origen: r.origen, Categoria: r.categoria || '', Detalle: r.detalle || '', Monto: num(r.monto), 'Monto con signo': num(r.tipo === 'Ingreso' ? r.monto : -r.monto), Medio: r.medio || '', Estado: r.estado, 'Descuenta del fijo': r.fijo || '' });
+  const add = (r) => rows.push({ Fecha: r.fecha, Mes: mesDe(r.fecha), Cuenta: r.cuenta, Tipo: r.tipo, Origen: r.origen, Categoria: r.categoria || '', Detalle: r.detalle || '', Monto: num(r.monto), 'Monto con signo': num(r.tipo === 'Ingreso' ? r.monto : -r.monto), Medio: r.medio || '', Estado: r.estado, 'Descuenta del fijo': r.fijo || '', 'Hora de pago': r.hora || '' });
   S.movs.filter((m) => m.fecha >= a && m.fecha <= b).forEach((m) => add({ fecha: m.fecha, cuenta: 'Personal', tipo: m.tipo === 'ingreso' ? 'Ingreso' : 'Gasto', origen: 'Día a día', categoria: m.categoria, detalle: m.detalle, monto: m.monto, medio: m.medio, fijo: m.fijo_id ? (S.fijos.find((f) => f.id === m.fijo_id)?.concepto || '') : '', estado: m.estado === 'hecho' ? (m.tipo === 'ingreso' ? 'Cobrado' : 'Pagado') : (m.tipo === 'ingreso' ? 'A cobrar' : 'A pagar') }));
   for (const mes of mesesEntre(a, b)) {
     if (mes > mesDe(hoy())) continue;
     S.fijos.filter((f) => L.fijoVigente(f, mes)).forEach((f) => {
       const p = S.fijosPagos.find((x) => x.fijo_id === f.id && x.mes === mes);
-      const dia = Math.min(f.dia_vto || 1, parse(finMes(mes)).getDate()); const fecha = `${mes}-${String(dia).padStart(2, '0')}`;
+      const dia = Math.min(f.dia_vto || 1, parse(finMes(mes)).getDate()); const ts = p?.pagado_ts ? new Date(p.pagado_ts) : null;
+      const fecha = ts ? `${ts.getFullYear()}-${String(ts.getMonth() + 1).padStart(2, '0')}-${String(ts.getDate()).padStart(2, '0')}` : (p?.pagado_en || `${mes}-${String(dia).padStart(2, '0')}`);
+      const hora = ts ? `${String(ts.getHours()).padStart(2, '0')}:${String(ts.getMinutes()).padStart(2, '0')}` : '';
       if (fecha < a || fecha > b) return;
       const resto = Math.max(0, L.montoFijoMes(f, mes) - L.consumoFijo(f, mes)); if (!p && !resto) return; // ya cubierto con gastos del día
-      add({ fecha, cuenta: 'Personal', tipo: 'Gasto', origen: 'Gasto fijo', categoria: 'Gastos fijos', detalle: f.concepto, monto: p?.monto ?? resto, estado: p ? 'Pagado' : 'A pagar' });
+      add({ fecha, cuenta: 'Personal', tipo: 'Gasto', origen: p ? 'Gasto fijo pagado' : 'Gasto fijo', categoria: 'Gastos fijos', detalle: f.concepto, hora, monto: p?.monto ?? resto, estado: p ? 'Pagado' : 'A pagar' });
     });
     const G = L.costosGym(mes, true);
     G.fijos.forEach((x) => { const fecha = `${mes}-01`; if (fecha >= a && fecha <= b) add({ fecha, cuenta: 'Gym', tipo: 'Gasto', origen: 'Costo fijo del gym', categoria: 'Costos del gym', detalle: x.f.concepto, monto: x.monto, estado: 'Pagado' }); });
@@ -64,7 +66,7 @@ const LEEME = [
   ['Período', ''],
   ['', ''],
   ['Hoja Movimientos', 'Una fila por movimiento. Cuenta = Personal o Gym. Monto siempre positivo; "Monto con signo" es negativo para gastos.'],
-  ['Origen', 'Día a día (cargado a mano), Gasto fijo (alquiler, servicios…), Cobro Base Bambino, Costo fijo del gym, Otro gasto del gym.'],
+  ['Origen', 'Día a día (cargado a mano), Gasto fijo pagado (con la fecha y hora en que lo marcaste pagado) o Gasto fijo (todavía a pagar), Cobro Base Bambino, Costo fijo del gym, Otro gasto del gym.'],
   ['Estado', 'Pagado / Cobrado ya ocurrió. A pagar / A cobrar todavía no.'],
   ['Cómo se calcula el resultado', 'Ingresos = (cobros del gym − costos del gym) + otros ingresos. Gastos = fijos pagados + día a día. Resultado = ingresos − gastos.'],
   ['Hoja Resumen por mes', 'Totales de cada mes con esa misma lógica (igual que el estado de resultados de la app).'],
