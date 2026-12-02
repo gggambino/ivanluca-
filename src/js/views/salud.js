@@ -120,7 +120,7 @@ function pesoCard(pesos) {
 function rutinasHtml() {
   const P = S.perfil || {}; const xs = E.activos();
   const usos = (id) => S.entPlan.filter((p) => p.entreno_id === id && p.hecho).length;
-  return `<div class="row sp"><p class="muted sm">Tu biblioteca. Armá cada rutina por bloques (entrada en calor, fuerza, circuito...) y copiala lista para WhatsApp.</p><button class="btn primary" id="b-newr">+ Nueva rutina</button></div>
+  return `<div class="row sp"><p class="muted sm">Tu biblioteca. Cada rutina es un texto libre: escribila como quieras y copiala tal cual a WhatsApp.</p><button class="btn primary" id="b-newr">+ Nueva rutina</button></div>
   <div class="rutinas">${xs.map((e) => `<section class="card">
     <div class="row sp"><h2>${esc(e.titulo)}</h2>${chipFoco(e)}</div>
     ${E.bloquesHtml(e)}
@@ -149,7 +149,7 @@ export function mount(v, rerender) {
   on('#b-newr', () => E.editarRutina(null, rerender, async (nueva) => { if (tab === 'dia' && await E.asignar(sel, nueva.id)) rerender(); }));
   on('[data-hecho]', async (b) => { await E.toggleHecho(b.dataset.hecho); rerender(); });
   on('[data-dup]', async (b) => { const e = E.porId(b.dataset.dup);
-    const r = await sb.from('entrenos').insert({ titulo: e.titulo + ' (copia)', foco: e.foco, enfasis: e.enfasis, notas: e.notas, bloques: e.bloques }).select().single();
+    const r = await sb.from('entrenos').insert({ titulo: e.titulo + ' (copia)', foco: e.foco, enfasis: e.enfasis, notas: e.notas, bloques: e.bloques, texto: E.textoRutina(e) }).select().single();
     if (r.error) return toast(errorMsg(r.error), true); S.entrenos.push(r.data); E.editarRutina(r.data, rerender); });
   on('[data-bor]', (b) => { const e = E.porId(b.dataset.bor);
     modal('Borrar rutina', `<p>¿Borrar <b>${esc(e.titulo)}</b>? Los días donde ya la hiciste quedan en tu historial.</p><div class="row sp"><button class="btn ghost" data-close="1">Cancelar</button><button class="btn red-bg" id="b-ok">Borrar</button></div>`, (m) => {

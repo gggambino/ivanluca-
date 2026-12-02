@@ -40,13 +40,11 @@ export async function sembrarEntrenos() {
   try { localStorage.setItem('il-ent-seed', '1'); } catch { /* sin storage */ }
 }
 
-// Texto para pegar en WhatsApp (negritas con *, cursiva con _)
-export function textoWpp(e, f) {
+// La rutina es una caja de texto libre. Las viejas (armadas por bloques) se pasan a texto la primera vez.
+export function textoRutina(e) {
   if (!e) return '';
-  const d = f ? parse(f) : null;
-  const L1 = d ? `*ENTRENO · ${DIAS[d.getDay()].toUpperCase()} ${d.getDate()}/${d.getMonth() + 1}*` : '*ENTRENO*';
-  const sub = [FOCOS[e.foco] || e.foco, e.enfasis].filter(Boolean).join(' · ');
-  const out = [L1, `*${e.titulo}*${sub ? ' — ' + sub : ''}`, ''];
+  if (e.texto != null) return e.texto;
+  const out = [];
   (e.bloques || []).forEach((b, i) => {
     const extra = [b.formato && b.formato !== 'Libre' ? b.formato : '', b.detalle].filter(Boolean).join(' · ');
     out.push(`*${i + 1}. ${b.nombre || 'Bloque'}*${extra ? ' (' + extra + ')' : ''}`);
@@ -56,6 +54,12 @@ export function textoWpp(e, f) {
   if (e.notas) out.push(`_${e.notas}_`);
   return out.join('\n').trim();
 }
+// Texto para pegar en WhatsApp: si es de un día, arriba va la fecha; después, tal cual lo escribiste.
+export function textoWpp(e, f) {
+  if (!e) return '';
+  const d = f ? parse(f) : null;
+  return [d ? `*ENTRENO · ${DIAS[d.getDay()].toUpperCase()} ${d.getDate()}/${d.getMonth() + 1}*` : '', `*${e.titulo}*`, '', textoRutina(e)].filter((x, i) => i !== 0 || x).join('\n').trim();
+}
 
 export async function copiar(txt) {
   try { await navigator.clipboard.writeText(txt); toast('Copiado. Pegalo en WhatsApp'); return; } catch { /* sigue */ }
@@ -63,47 +67,24 @@ export async function copiar(txt) {
 }
 
 export function bloquesHtml(e) {
-  return `<div class="bloques-ent">${(e.bloques || []).map((b, i) => `<div class="b-ent"><div class="row sp"><b>${i + 1}. ${esc(b.nombre || 'Bloque')}</b><span class="muted sm">${esc([b.formato !== 'Libre' ? b.formato : '', b.detalle].filter(Boolean).join(' · '))}</span></div>
-    <ul>${(b.ejercicios || []).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>`).join('') || '<p class="muted sm">Sin bloques. Editala para sumar ejercicios.</p>'}
-    ${e.notas ? `<p class="muted sm"><i>${esc(e.notas)}</i></p>` : ''}</div>`;
+  const t = textoRutina(e);
+  return t ? `<pre class="rut-txt">${esc(t)}</pre>` : '<p class="muted sm">Rutina vacía. Tocá ✎ para escribirla.</p>';
 }
 
 // ---------- Editor ----------
 export function editarRutina(e, rerender, onSaved) {
   const nueva = !e;
-  const w = nueva ? { titulo: '', foco: 'fuerza', enfasis: '', notas: '', bloques: [{ nombre: 'Entrada en calor', formato: 'Circuito', detalle: '', ejercicios: [] }] } : JSON.parse(JSON.stringify(e));
-  const bloqueForm = (b, i) => `<fieldset class="b-edit" data-i="${i}">
-    <div class="row sp"><b>Bloque ${i + 1}</b><span class="row g0"><button type="button" class="btn sm ghost" data-up="${i}" ${i === 0 ? 'disabled' : ''} aria-label="Subir">↑</button><button type="button" class="btn sm ghost red" data-qb="${i}" aria-label="Quitar bloque">✕</button></span></div>
-    <div class="row g"><label>Nombre<input name="bn" value="${esc(b.nombre || '')}" placeholder="Ej: Fuerza"></label>
-    <label>Formato<select name="bf">${FORMATOS.map((x) => `<option ${x === b.formato ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
-    <label>Series / tiempo<input name="bd" value="${esc(b.detalle || '')}" placeholder="4 x 8 · 12 min"></label></div>
-    <label>Ejercicios (uno por línea)<textarea name="be" rows="4" placeholder="Sentadilla con barra&#10;Press banca">${esc((b.ejercicios || []).join('\n'))}</textarea></label>
-  </fieldset>`;
   modal(nueva ? 'Nueva rutina' : 'Editar rutina', `<form id="f-r" class="stack">
-    <label>Nombre<input name="titulo" value="${esc(w.titulo)}" required placeholder="Ej: Pierna pesada"></label>
-    <div class="row g"><label>Foco<select name="foco">${Object.entries(FOCOS).map(([k, l]) => `<option value="${k}" ${k === w.foco ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-    <label>Énfasis<select name="enfasis">${ENFASIS.map((x) => `<option value="${x}" ${x === (w.enfasis || '') ? 'selected' : ''}>${x || '—'}</option>`).join('')}</select></label></div>
-    <div id="bls"></div>
-    <button type="button" class="btn" id="b-addb">+ Bloque</button>
-    <label>Notas (salen al final del mensaje)<input name="notas" value="${esc(w.notas || '')}" placeholder="Ej: descanso 90 s entre series"></label>
-    <div class="row sp"><button class="btn primary">Guardar</button><button type="button" class="btn ghost" id="b-prev">Ver texto WhatsApp</button></div></form>`, (m) => {
-    const f = m.querySelector('#f-r'); const box = m.querySelector('#bls');
-    const leer = () => {
-      w.titulo = f.titulo.value.trim(); w.foco = f.foco.value; w.enfasis = f.enfasis.value || null; w.notas = f.notas.value.trim() || null;
-      w.bloques = [...box.querySelectorAll('.b-edit')].map((x) => ({ nombre: x.querySelector('[name=bn]').value.trim(), formato: x.querySelector('[name=bf]').value,
-        detalle: x.querySelector('[name=bd]').value.trim(), ejercicios: x.querySelector('[name=be]').value.split('\n').map((s) => s.trim()).filter(Boolean) }));
-    };
-    const pintar = () => {
-      box.innerHTML = w.bloques.map(bloqueForm).join('');
-      box.querySelectorAll('[data-qb]').forEach((b) => b.onclick = () => { leer(); w.bloques.splice(Number(b.dataset.qb), 1); pintar(); });
-      box.querySelectorAll('[data-up]').forEach((b) => b.onclick = () => { leer(); const i = Number(b.dataset.up); [w.bloques[i - 1], w.bloques[i]] = [w.bloques[i], w.bloques[i - 1]]; pintar(); });
-    };
-    pintar();
-    m.querySelector('#b-addb').onclick = () => { leer(); w.bloques.push({ nombre: '', formato: 'Series x reps', detalle: '', ejercicios: [] }); pintar(); };
-    m.querySelector('#b-prev').onclick = () => { leer(); copiar(textoWpp(w)); };
+    <div class="row g"><label>Nombre<input name="titulo" value="${esc(e?.titulo || '')}" required placeholder="Ej: Pierna pesada"></label>
+    <label>Tipo<select name="foco">${Object.entries(FOCOS).map(([k, l]) => `<option value="${k}" ${k === (e?.foco || 'fuerza') ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+    <label>Rutina<textarea name="texto" class="rut-edit" rows="16" placeholder="Escribila como quieras, igual que en WhatsApp.&#10;&#10;Entrada en calor&#10;- Bici 5 min&#10;&#10;Fuerza 4x8&#10;- Sentadilla&#10;- Press banca">${esc(textoRutina(e))}</textarea></label>
+    <p class="muted sm">Lo que escribas acá es lo que se copia para WhatsApp. Tip: *texto* sale en negrita en WhatsApp.</p>
+    <div class="row sp"><button class="btn primary">Guardar</button><button type="button" class="btn ghost" id="b-prev">Copiar para WhatsApp</button></div></form>`, (m) => {
+    const f = m.querySelector('#f-r');
+    m.querySelector('#b-prev').onclick = () => copiar(textoWpp({ titulo: f.titulo.value.trim() || 'Rutina', texto: f.texto.value }));
     f.onsubmit = async (ev) => {
-      ev.preventDefault(); leer();
-      const row = { titulo: w.titulo, foco: w.foco, enfasis: w.enfasis, notas: w.notas, bloques: w.bloques };
+      ev.preventDefault();
+      const row = { titulo: f.titulo.value.trim(), foco: f.foco.value, texto: f.texto.value.replace(/\s+$/, '') };
       const r = nueva ? await sb.from('entrenos').insert(row).select().single() : await sb.from('entrenos').update(row).eq('id', e.id).select().single();
       if (r.error) return toast(errorMsg(r.error), true);
       if (nueva) S.entrenos.push(r.data); else Object.assign(e, row);
