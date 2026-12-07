@@ -7,6 +7,8 @@ import { revisarAutomaticos } from './objetivos.js';
 import * as Deseos from './deseos.js';
 import { abrirExportar } from './exportar.js';
 
+import * as Ag from './agenda.js';
+const AGC = { areas: ['ingresos', 'negocios'] };
 let tab = 'dia';
 let sel = hoy();
 
@@ -49,12 +51,12 @@ function cuentasEntre(a, b) {
 }
 
 export function html() {
-  const tabs = [['dia', 'Día'], ['semana', 'Semana'], ['mes', 'Mes'], ['cuentas', 'Cuentas'], ['deseos', 'Deseos']];
+  const tabs = [['dia', 'Día'], ['semana', 'Semana'], ['mes', 'Mes'], ['cuentas', 'Cuentas'], ['deseos', 'Deseos'], ['calendario', 'Calendario']];
   return `
   <header class="top"><div><p class="muted up">Ingresos, gastos y resultado</p><h1>Plata</h1></div>
     <div class="row g"><button class="btn primary" data-nuevo="gasto">+ Gasto</button><button class="btn" data-nuevo="ingreso">+ Ingreso</button><button class="btn ghost" id="b-exp" title="Descargar en Excel o CSV">⬇ Descargar</button></div></header>
   <nav class="tabs">${tabs.map(([k, l]) => `<a href="javascript:void 0" data-tab="${k}" class="${tab === k ? 'on' : ''}">${l}</a>`).join('')}</nav>
-  ${tab === 'dia' ? diaHtml() : tab === 'semana' ? semanaHtml() : tab === 'mes' ? mesHtml() : tab === 'deseos' ? Deseos.html() : cuentasHtml()}`;
+  ${tab === 'dia' ? diaHtml() : tab === 'semana' ? semanaHtml() : tab === 'mes' ? mesHtml() : tab === 'deseos' ? Deseos.html() : tab === 'calendario' ? Ag.html('plata', AGC) : cuentasHtml()}`;
 }
 
 const navFecha = (txt, paso) => `<div class="mes"><button class="btn sm ghost" data-nav="${paso === 'm' ? '-m' : -paso}" aria-label="Anterior">‹</button><b>${txt}</b><button class="btn sm ghost" data-nav="${paso}" aria-label="Siguiente">›</button>${sel !== hoy() && paso !== 'm' ? '<button class="btn sm" data-hoy="1">Hoy</button>' : ''}</div>`;
@@ -497,6 +499,7 @@ export function mount(v, rerender) {
   on('[data-tab]', (b) => { tab = b.dataset.tab; rerender(); });
   on('#b-exp', () => abrirExportar());
   if (tab === 'deseos') Deseos.mount(v, rerender);
+  if (tab === 'calendario') Ag.mount(v, 'plata', AGC, rerender);
   on('[data-nav]', (b) => { const n = b.dataset.nav;
     if (n.endsWith('m')) { const d = parse(mesDe(sel) + '-01'); d.setMonth(d.getMonth() + (n.startsWith('-') ? -1 : 1)); sel = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`; }
     else sel = addDias(sel, Number(n)); rerender(); });

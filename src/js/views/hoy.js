@@ -7,7 +7,7 @@ import { planHtml, mountPlan } from './plan.js';
 import { abrirMes } from './plata.js';
 
 export function tabsHoy(k) {
-  return `<nav class="tabs"><a href="#/hoy" class="${k === 'hoy' ? 'on' : ''}">Hoy</a><a href="#/semana" class="${k === 'semana' ? 'on' : ''}">Semana</a><a href="#/mes" class="${k === 'mes' ? 'on' : ''}">Mes</a></nav>`;
+  return `<nav class="tabs"><a href="#/hoy" class="${k === 'hoy' ? 'on' : ''}">Hoy</a><a href="#/calendario" class="${k === 'calendario' ? 'on' : ''}">Calendario</a><a href="#/semana" class="${k === 'semana' ? 'on' : ''}">Semana</a><a href="#/mes" class="${k === 'mes' ? 'on' : ''}">Mes</a></nav>`;
 }
 
 // Los primeros 5 días del mes: aviso de que está el análisis del mes que cerró

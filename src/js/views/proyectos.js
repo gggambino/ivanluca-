@@ -2,6 +2,8 @@ import { sb, S } from '../data.js';
 import { esc, fecha, hoy, difDias } from '../util.js';
 import { toast, errorMsg, vacio, modal, cerrarModal, areaChip, areaOpts, formData } from '../ui.js';
 import * as C from './cal.js';
+import * as Ag from './agenda.js';
+const AGC = { areas: ['proyectos', 'negocios'] };
 
 const ESTADOS = [
   { k: 'en_curso', l: 'En curso', d: 'Lo estoy moviendo ahora' },
@@ -23,8 +25,8 @@ export function html() {
   return `
   <header class="top"><div><p class="muted up">Proyectos en curso e ideas para después</p><h1>Proyectos</h1></div><button class="btn primary" id="b-new">+ Nuevo</button></header>
   ${enCurso > 5 ? `<p class="aviso">Tenés ${enCurso} proyectos en curso. Con más de 3 o 4 a la vez, ninguno avanza. Pasá alguno a Pausado.</p>` : ''}
-  ${C.tabs(st)}
-  ${st.vista !== 'lista' ? calHtml() : `<div class="tabs">${ESTADOS.map((e) => `<button data-tab="${e.k}" class="${tab === e.k ? 'on' : ''}">${e.l} (${cnt(e.k)})</button>`).join('')}</div>
+  ${C.tabs(st, ['dia', 'semana', 'mes', 'agenda'])}
+  ${st.vista === 'agenda' ? Ag.html('proyectos', AGC) : st.vista !== 'lista' ? calHtml() : `<div class="tabs">${ESTADOS.map((e) => `<button data-tab="${e.k}" class="${tab === e.k ? 'on' : ''}">${e.l} (${cnt(e.k)})</button>`).join('')}</div>
   <p class="muted sm">${esc(ESTADOS.find((e) => e.k === tab).d)}</p>
   <div class="proys">${xs.map(card).join('') || `<div class="card">${vacio('Nada acá todavía.')}</div>`}</div>`}`;
 }
@@ -75,6 +77,7 @@ function form(p = {}) {
 export function mount(v, rerender) {
   v.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { tab = b.dataset.tab; rerender(); });
   C.mount(v, st, rerender);
+  if (st.vista === 'agenda') Ag.mount(v, 'proyectos', AGC, rerender);
   v.querySelectorAll('[data-est]').forEach((b) => b.onclick = async () => {
     const estado = b.dataset.est; const id = b.dataset.id;
     const patch = { estado, cerrado: estado === 'hecho' ? new Date().toISOString() : null };

@@ -5,7 +5,7 @@ import * as L from '../logic.js';
 export const estado = (lista = 'Lista') => ({ vista: 'lista', sel: hoy(), lista });
 
 export function tabs(st, vistas = ['dia', 'semana', 'mes']) {
-  const nombres = { lista: st.lista, dia: 'Día', semana: 'Semana', mes: 'Mes' };
+  const nombres = { lista: st.lista, dia: 'Día', semana: 'Semana', mes: 'Mes', agenda: 'Calendario' };
   return `<nav class="tabs">${['lista', ...vistas].map((k) => `<a href="javascript:void 0" data-vista="${k}" class="${st.vista === k ? 'on' : ''}">${nombres[k]}</a>`).join('')}</nav>`;
 }
 

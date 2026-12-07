@@ -2,6 +2,8 @@ import { sb, S } from '../data.js';
 import { esc, fechaHora, difDias, hoy, MESES } from '../util.js';
 import { toast, errorMsg, vacio, modal, cerrarModal, areaOpts } from '../ui.js';
 import * as C from './cal.js';
+import * as Ag from './agenda.js';
+const AGC = { areas: ['bienestar', 'relaciones'] };
 
 const st = C.estado('Lista');
 const CH = { cargado: false, cargando: false, msgs: [], enviando: false, error: '' };
@@ -56,8 +58,8 @@ export function html() {
     <div class="card stat"><b>${ce.length - noImp}</b><span>resueltas</span></div>
     <div class="card stat"><b>${ce.length ? Math.round((noImp / ce.length) * 100) : 0}%</b><span>no importaban</span></div>
   </div>
-  ${C.tabs(st)}
-  ${st.vista !== 'lista' ? calHtml() : `<div class="tabs"><button data-tab="abierto" class="${tab === 'abierto' ? 'on' : ''}">En la cabeza (${ab.length})</button><button data-tab="cerrado" class="${tab !== 'abierto' ? 'on' : ''}">Historial (${ce.length})</button></div>
+  ${C.tabs(st, ['dia', 'semana', 'mes', 'agenda'])}
+  ${st.vista === 'agenda' ? Ag.html('cabeza', AGC) : st.vista !== 'lista' ? calHtml() : `<div class="tabs"><button data-tab="abierto" class="${tab === 'abierto' ? 'on' : ''}">En la cabeza (${ab.length})</button><button data-tab="cerrado" class="${tab !== 'abierto' ? 'on' : ''}">Historial (${ce.length})</button></div>
   ${Object.entries(grupos).map(([k, xs]) => `<section class="card"><h3 class="muted up">${MESES[Number(k.slice(5)) - 1]} ${k.slice(0, 4)}</h3>
     <ul class="cab">${xs.map(item).join('')}</ul></section>`).join('') || `<section class="card">${vacio(tab === 'abierto' ? 'Cabeza despejada. Nada abierto.' : 'Todavía no cerraste nada.')}</section>`}`}`;
 }
@@ -95,6 +97,7 @@ export function mount(v, rerender) {
   };
   v.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { tab = b.dataset.tab; rerender(); });
   C.mount(v, st, rerender);
+  if (st.vista === 'agenda') Ag.mount(v, 'cabeza', AGC, rerender);
   cargarChat(rerender);
   const box = v.querySelector('#msgs'); if (box) box.scrollTop = box.scrollHeight;
   const enviar = async (texto) => {

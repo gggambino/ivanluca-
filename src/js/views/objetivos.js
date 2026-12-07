@@ -4,6 +4,8 @@ import * as L from '../logic.js';
 import * as C from './cal.js';
 import { toast, errorMsg, vacio, bar, modal, cerrarModal, areaChip, areaOpts } from '../ui.js';
 import { AREAS } from '../config.js';
+import * as Ag from './agenda.js';
+const AGC = { areas: null };
 
 let periodo = 'mes';
 let desde = L.inicioMes();
@@ -51,8 +53,8 @@ export function html() {
   const anterior = L.objetivosDe(periodo, mover(-1));
   return `
   <header class="top"><div><p class="muted up">Metas de la semana y del mes</p><h1>Objetivos</h1></div><button class="btn primary" id="b-new">+ Nuevo objetivo</button></header>
-  ${C.tabs(st)}
-  ${st.vista !== 'lista' ? calHtml() : `<div class="row sp wrap">
+  ${C.tabs(st, ['dia', 'semana', 'mes', 'agenda'])}
+  ${st.vista === 'agenda' ? Ag.html('objetivos', AGC) : st.vista !== 'lista' ? calHtml() : `<div class="row sp wrap">
     <div class="seg"><button data-per="mes" class="${periodo === 'mes' ? 'on' : ''}">Del mes</button><button data-per="semana" class="${periodo === 'semana' ? 'on' : ''}">De la semana</button></div>
     <div class="mes"><button class="btn sm ghost" data-mov="-1" aria-label="Anterior">‹</button><b>${esc(label())}</b><button class="btn sm ghost" data-mov="1" aria-label="Siguiente">›</button></div>
   </div>
@@ -117,6 +119,7 @@ function form(o = {}) {
 
 export function mount(v, rerender) {
   C.mount(v, st, rerender);
+  if (st.vista === 'agenda') Ag.mount(v, 'objetivos', AGC, rerender);
   v.querySelectorAll('[data-per]').forEach((b) => b.onclick = () => { periodo = b.dataset.per; desde = periodo === 'mes' ? L.inicioMes() : L.inicioSemana(); rerender(); });
   v.querySelectorAll('[data-mov]').forEach((b) => b.onclick = () => { desde = mover(Number(b.dataset.mov)); rerender(); });
   const byId = (id) => S.objetivos.find((o) => o.id === id);

@@ -122,7 +122,7 @@ export function editarTarea(t, rerender) {
 }
 
 // Le asigna un área según palabras clave; se puede cambiar editando la tarea
-function adivinarArea(txt) {
+export function adivinarArea(txt) {
   const s = txt.toLowerCase();
   const reglas = [
     ['salud', /entren|gym|correr|running|médic|medic|dentist|turno|dieta|comer|boxeo|cardio/],

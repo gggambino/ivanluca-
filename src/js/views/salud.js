@@ -5,6 +5,8 @@ import { toast, errorMsg, vacio, bar, modal, cerrarModal } from '../ui.js';
 import * as E from './entrenos.js';
 import { revisarEntrenos, esDiaRevision } from '../revision.js';
 import * as PlanS from './plansalud.js';
+import * as Ag from './agenda.js';
+const AGC = { areas: ['salud'] };
 
 let tab = 'dia';
 let sel = hoy();
@@ -15,11 +17,11 @@ const regDel = (f) => S.salud.find((s) => s.fecha === f) || {};
 const colorK = (k) => { const m = meta(); if (!m || !k) return 'var(--ink-3)'; return k > m * 1.1 ? 'var(--red)' : k >= m * 0.9 ? 'var(--green)' : 'var(--accent)'; };
 
 export function html() {
-  const tabs = [['dia', 'Día'], ['semana', 'Semana'], ['mes', 'Mes'], ['rutinas', 'Rutinas'], ['plan', 'Plan']];
+  const tabs = [['dia', 'Día'], ['semana', 'Semana'], ['mes', 'Mes'], ['rutinas', 'Rutinas'], ['plan', 'Plan'], ['calendario', 'Calendario']];
   return `
   <header class="top"><div><p class="muted up">Entreno, comidas y cuerpo</p><h1>Salud</h1></div>${pesoMini()}</header>
   <nav class="tabs">${tabs.map(([k, l]) => `<a href="javascript:void 0" data-tab="${k}" class="${tab === k ? 'on' : ''}">${l}</a>`).join('')}</nav>
-  ${tab === 'dia' ? diaHtml() : tab === 'semana' ? semanaHtml() : tab === 'mes' ? mesHtml() : tab === 'plan' ? PlanS.html() : rutinasHtml()}`;
+  ${tab === 'dia' ? diaHtml() : tab === 'semana' ? semanaHtml() : tab === 'mes' ? mesHtml() : tab === 'plan' ? PlanS.html() : tab === 'calendario' ? Ag.html('salud', AGC) : rutinasHtml()}`;
 }
 
 function pesoMini() {
@@ -152,6 +154,7 @@ export function mount(v, rerender) {
   const on = (sel_, fn) => v.querySelectorAll(sel_).forEach((b) => b.onclick = (ev) => fn(b, ev));
   on('[data-tab]', (b) => { tab = b.dataset.tab; rerender(); });
   if (tab === 'plan') PlanS.mount(v, rerender);
+  if (tab === 'calendario') Ag.mount(v, 'salud', AGC, rerender);
   on('[data-nav]', (b) => { const n = b.dataset.nav;
     if (n.endsWith('m')) { const d = parse(sel); d.setDate(1); d.setMonth(d.getMonth() + (n.startsWith('-') ? -1 : 1)); sel = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`; }
     else sel = addDias(sel, Number(n)); rerender(); });
