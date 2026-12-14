@@ -6,6 +6,7 @@ import * as E from './entrenos.js';
 import { revisarEntrenos, esDiaRevision } from '../revision.js';
 import * as PlanS from './plansalud.js';
 import * as Ag from './agenda.js';
+import * as Av from './avisos.js';
 const AGC = { areas: ['salud'] };
 
 let tab = 'dia';
@@ -17,11 +18,11 @@ const regDel = (f) => S.salud.find((s) => s.fecha === f) || {};
 const colorK = (k) => { const m = meta(); if (!m || !k) return 'var(--ink-3)'; return k > m * 1.1 ? 'var(--red)' : k >= m * 0.9 ? 'var(--green)' : 'var(--accent)'; };
 
 export function html() {
-  const tabs = [['dia', 'Día'], ['semana', 'Semana'], ['mes', 'Mes'], ['rutinas', 'Rutinas'], ['plan', 'Plan'], ['calendario', 'Calendario']];
+  const tabs = [['dia', 'Día'], ['semana', 'Semana'], ['mes', 'Mes'], ['rutinas', 'Rutinas'], ['plan', 'Plan'], ['avisos', 'Avisos'], ['calendario', 'Calendario']];
   return `
   <header class="top"><div><p class="muted up">Entreno, comidas y cuerpo</p><h1>Salud</h1></div>${pesoMini()}</header>
   <nav class="tabs">${tabs.map(([k, l]) => `<a href="javascript:void 0" data-tab="${k}" class="${tab === k ? 'on' : ''}">${l}</a>`).join('')}</nav>
-  ${tab === 'dia' ? diaHtml() : tab === 'semana' ? semanaHtml() : tab === 'mes' ? mesHtml() : tab === 'plan' ? PlanS.html() : tab === 'calendario' ? Ag.html('salud', AGC) : rutinasHtml()}`;
+  ${tab === 'dia' ? diaHtml() : tab === 'semana' ? semanaHtml() : tab === 'mes' ? mesHtml() : tab === 'plan' ? PlanS.html() : tab === 'avisos' ? Av.gestionHtml() : tab === 'calendario' ? Ag.html('salud', AGC) : rutinasHtml()}`;
 }
 
 function pesoMini() {
@@ -42,13 +43,15 @@ function diaHtml() {
   const top = Object.values(freq).sort((a, b) => b.n - a.n).slice(0, 8).map((x) => x.c);
   return `${navFecha(fechaLarga(f) + (f === hoy() ? ' · hoy' : ''), 1)}
   ${f === hoy() && esDiaRevision(f) ? revisionHtml(addDias(f, -1), '🔁 Revisión quincenal de entrenos') : ''}
+  ${Av.hoyTocaHtml(f, { titulo: f === hoy() ? 'Hoy toca' : 'Ese día toca' })}
   <div class="grid2">
     <section class="card">
       <div class="row sp"><h2>Entreno</h2>${p ? `<button class="btn sm ${p.hecho ? 'ok' : 'primary'}" data-hecho="${f}">${p.hecho ? '✓ Hecho' : 'Marcar hecho'}</button>` : ''}</div>
       <div class="row g"><select id="s-ent" aria-label="Rutina del día"><option value="">— Descanso / sin entreno —</option>${E.activos().map((x) => `<option value="${x.id}" ${x.id === p?.entreno_id ? 'selected' : ''}>${esc(x.titulo)}</option>`).join('')}</select>
       <button class="btn sm" id="b-newr">+ Nueva</button></div>
-      ${e ? `<div class="row sp ent-h"><span>${chipFoco(e)}</span><span class="row g0"><button class="btn sm" data-wpp="${f}">Copiar WhatsApp</button><button class="btn sm ghost" data-er="${e.id}" aria-label="Editar rutina">✎</button></span></div>
-        ${E.bloquesHtml(e)}
+      ${e ? `<div class="row sp ent-h"><span>${chipFoco(e)}${E.ajustado(f) ? ' <span class="chip" style="--c:var(--accent)">✎ ajustado para este día</span>' : ''}</span><span class="row g0"><button class="btn sm primary" data-wpp="${f}">Copiar WhatsApp</button><button class="btn sm" data-aj="${f}">✎ Ajustar este día</button></span></div>
+        ${E.diaHtml(f)}
+        <p class="muted sm">“Ajustar este día” cambia solo esta fecha. Para cambiar la rutina en todos los días: <button class="linkbtn" data-er="${e.id}">editar la rutina base</button>.</p>
         <label class="sm">Notas del entreno de este día<input id="i-entn" value="${esc(p.notas || '')}" placeholder="Ej: subí a 80 kg en sentadilla"></label>` : `<p class="muted sm">Elegí una rutina para este día o dejalo como descanso.</p>`}
     </section>
     <section class="card">
@@ -72,7 +75,7 @@ function diaHtml() {
       <button class="btn primary">Sumar</button>
     </form>
     ${top.length ? `<p class="muted sm">Repetir con un toque:</p><div class="chips">${top.map((c) => `<button class="pick-btn btn sm" data-rep="${c.id}">${esc(c.descripcion)} · ${c.calorias}</button>`).join('')}</div>` : ''}
-    <p class="muted sm">Cerrar el día dentro de ±10% de tu meta suma +10 XP en Salud. La meta inicial (2.300 kcal, 170 g) es una estimación: ajustala con tu nutricionista.</p>
+    <p class="muted sm">Cerrar el día dentro de ±10% de tu meta suma +10 XP en Salud. Meta del plan a marzo: 1750-1800 kcal y 160 g de proteína (domingo ~1550).</p>
   </section>`;
 }
 
@@ -87,11 +90,11 @@ function semanaHtml() {
   <div class="sal-sem">${dias.map((f) => { const p = E.planDel(f); const e = p && E.porId(p.entreno_id); const k = L.kcalDel(f); const r = regDel(f);
     return `<section class="card sd ${f === hoy() ? 'hoy' : ''}">
       <button class="sd-h" data-ir="${f}"><b>${DIAS[parse(f).getDay()]}</b> <span class="muted">${fecha(f)}</span></button>
-      <div class="sd-ent">${e ? `<span class="${p.hecho ? 'green' : ''}">${p.hecho ? '✓' : '○'} ${esc(e.titulo)}</span>` : '<span class="muted">Descanso</span>'}</div>
+      <div class="sd-ent">${e ? `<span class="${p.hecho ? 'green' : ''}">${p.hecho ? '✓' : '○'} ${esc(e.titulo)}${E.ajustado(f) ? ' ✎' : ''}</span>` : '<span class="muted">Descanso</span>'}</div>
       <select data-asig="${f}" aria-label="Rutina del ${fecha(f)}"><option value="">— Descanso —</option>${E.activos().map((x) => `<option value="${x.id}" ${x.id === p?.entreno_id ? 'selected' : ''}>${esc(x.titulo)}</option>`).join('')}</select>
       <div class="row sp sm"><span>${k ? k + ' kcal' : '<span class="muted">sin comidas</span>'}</span>${r.peso ? `<span>${r.peso} kg</span>` : ''}</div>
       ${meta() ? bar(Math.min(100, (k / meta()) * 100), colorK(k)) : ''}
-      <div class="row g0">${e ? `<button class="btn sm" data-wpp="${f}">WhatsApp</button>` : ''}<button class="btn sm ghost" data-ir="${f}">Abrir día →</button></div>
+      <div class="row g0">${e ? `<button class="btn sm" data-wpp="${f}">WhatsApp</button><button class="btn sm ghost" data-aj="${f}" aria-label="Ajustar este día">✎</button>` : ''}<button class="btn sm ghost" data-ir="${f}">Abrir día →</button></div>
     </section>`; }).join('')}</div>`;
 }
 
@@ -106,7 +109,7 @@ function mesHtml() {
   <div class="cal">${['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((x) => `<span class="cal-h">${x}</span>`).join('')}${'<span></span>'.repeat(blancos)}
     ${fs.map((f) => { const p = E.planDel(f); const e = p && E.porId(p.entreno_id); const k = L.kcalDel(f);
       return `<button class="cal-d ${f === hoy() ? 'hoy' : ''} ${f > hoy() ? 'fut' : ''}" data-ir="${f}" aria-label="${fechaLarga(f)}">
-        <b>${parse(f).getDate()}</b>${e ? `<span class="cal-e ${p.hecho ? 'ok' : ''}" title="${esc(e.titulo)}">${p.hecho ? '✓' : '○'} <i>${esc(e.titulo)}</i></span>` : ''}
+        <b>${parse(f).getDate()}</b>${e ? `<span class="cal-e ${p.hecho ? 'ok' : ''}" title="${esc(e.titulo)}">${p.hecho ? '✓' : '○'} <i>${esc(e.titulo)}${E.ajustado(f) ? ' ✎' : ''}</i></span>` : ''}
         ${k ? `<span class="cal-k" style="color:${colorK(k)}">${k}</span>` : ''}</button>`; }).join('')}</div>
   <p class="muted sm">✓ entreno hecho · ○ planificado · número = kcal del día (verde dentro de la meta, naranja abajo, rojo arriba).</p>
   ${pesoCard(pesos)}`;
@@ -155,6 +158,8 @@ export function mount(v, rerender) {
   on('[data-tab]', (b) => { tab = b.dataset.tab; rerender(); });
   if (tab === 'plan') PlanS.mount(v, rerender);
   if (tab === 'calendario') Ag.mount(v, 'salud', AGC, rerender);
+  Av.mount(v, rerender, () => { tab = 'avisos'; rerender(); window.scrollTo(0, 0); });
+  on('[data-aj]', (b) => E.ajustarDia(b.dataset.aj, rerender));
   on('[data-nav]', (b) => { const n = b.dataset.nav;
     if (n.endsWith('m')) { const d = parse(sel); d.setDate(1); d.setMonth(d.getMonth() + (n.startsWith('-') ? -1 : 1)); sel = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`; }
     else sel = addDias(sel, Number(n)); rerender(); });

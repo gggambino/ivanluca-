@@ -5,6 +5,7 @@ import * as L from '../logic.js';
 import { toast, xpToast, errorMsg, areaChip, bar, vacio, modal, cerrarModal, formData } from '../ui.js';
 import { planHtml, mountPlan } from './plan.js';
 import { abrirMes } from './plata.js';
+import * as Av from './avisos.js';
 
 export function tabsHoy(k) {
   return `<nav class="tabs"><a href="#/hoy" class="${k === 'hoy' ? 'on' : ''}">Hoy</a><a href="#/calendario" class="${k === 'calendario' ? 'on' : ''}">Calendario</a><a href="#/semana" class="${k === 'semana' ? 'on' : ''}">Semana</a><a href="#/mes" class="${k === 'mes' ? 'on' : ''}">Mes</a></nav>`;
@@ -58,6 +59,8 @@ export function html() {
     </section>
   </div>
 
+  ${Av.lineasDel(h).length ? Av.hoyTocaHtml(h, { titulo: 'Salud: hoy toca', compacto: true }) : ''}
+
   ${atr.length ? `<section class="card"><h2>Atrasadas <small class="muted">(${atr.length})</small></h2><ul class="tareas">${atr.map((t) => `<li class="tarea"><span class="t">${esc(t.titulo)}</span><span class="muted sm red">${fecha(t.fecha)}</span><button class="btn sm" data-mañana="${t.id}">Pasar a hoy</button><button class="btn sm ghost" data-edt="${t.id}" aria-label="Editar">✎</button></li>`).join('')}</ul></section>` : ''}
 
   <section class="card">
@@ -110,6 +113,7 @@ export function mount(v, rerender) {
   });
   v.querySelector('#b-rec').onclick = () => nuevoRecordatorio(rerender);
   mountPlan(v, rerender);
+  Av.mount(v, rerender);
 }
 
 export function nuevoRecordatorio(rerender) {
