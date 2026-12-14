@@ -54,11 +54,43 @@ export function textoRutina(e) {
   if (e.notas) out.push(`_${e.notas}_`);
   return out.join('\n').trim();
 }
-// Texto para pegar en WhatsApp: si es de un día, arriba va la fecha; después, tal cual lo escribiste.
+// El texto de un día: si lo ajustaste para esa fecha, ese; si no, el de la rutina.
+export function textoDelDia(f) {
+  const p = planDel(f); if (!p) return '';
+  return p.texto != null ? p.texto : textoRutina(porId(p.entreno_id));
+}
+export const ajustado = (f) => planDel(f)?.texto != null;
+// Texto para pegar en WhatsApp: si es de un día, arriba va la fecha y va el texto de ese día (ajustado o no).
 export function textoWpp(e, f) {
   if (!e) return '';
   const d = f ? parse(f) : null;
-  return [d ? `*ENTRENO · ${DIAS[d.getDay()].toUpperCase()} ${d.getDate()}/${d.getMonth() + 1}*` : '', `*${e.titulo}*`, '', textoRutina(e)].filter((x, i) => i !== 0 || x).join('\n').trim();
+  const cuerpo = f && planDel(f)?.entreno_id === e.id ? textoDelDia(f) : textoRutina(e);
+  return [d ? `*ENTRENO · ${DIAS[d.getDay()].toUpperCase()} ${d.getDate()}/${d.getMonth() + 1}*` : '', `*${e.titulo}*`, '', cuerpo].filter((x, i) => i !== 0 || x).join('\n').trim();
+}
+export function diaHtml(f) {
+  const t = textoDelDia(f);
+  return t ? `<pre class="rut-txt">${esc(t)}</pre>` : '<p class="muted sm">Rutina vacía. Tocá ✎ para escribirla.</p>';
+}
+
+// Ajustar solo un día: copia el texto de la rutina a esa fecha y lo dejás como quieras. La rutina base no se toca.
+export function ajustarDia(f, rerender) {
+  const p = planDel(f); if (!p) return;
+  const e = porId(p.entreno_id); const d = parse(f);
+  modal(`Ajustar ${DIAS[d.getDay()].toLowerCase()} ${d.getDate()}/${d.getMonth() + 1}`, `<form id="f-aj" class="stack">
+    <p class="muted sm">Rutina: <b>${esc(e?.titulo || '')}</b>. Lo que cambies acá vale solo para este día; la rutina base queda igual.</p>
+    <textarea name="texto" class="rut-edit" rows="16">${esc(textoDelDia(f))}</textarea>
+    <div class="row sp wrap"><button class="btn primary">Guardar</button><button type="button" class="btn" id="b-ajw">Guardar y copiar WhatsApp</button>
+    ${p.texto != null ? '<button type="button" class="btn ghost" id="b-ajb">Volver a la rutina base</button>' : ''}</div></form>`, (m) => {
+    const form = m.querySelector('#f-aj');
+    const guardar = async (texto) => {
+      const r = await sb.from('entreno_plan').update({ texto }).eq('id', p.id);
+      if (r.error) { toast(errorMsg(r.error), true); return false; }
+      p.texto = texto; return true;
+    };
+    form.onsubmit = async (ev) => { ev.preventDefault(); if (await guardar(form.texto.value.replace(/\s+$/, ''))) { cerrarModal(); toast('Día ajustado'); rerender(); } };
+    m.querySelector('#b-ajw').onclick = async () => { if (await guardar(form.texto.value.replace(/\s+$/, ''))) { cerrarModal(); rerender(); copiar(textoWpp(e, f)); } };
+    const b = m.querySelector('#b-ajb'); if (b) b.onclick = async () => { if (await guardar(null)) { cerrarModal(); toast('Volvió a la rutina base'); rerender(); } };
+  });
 }
 
 export async function copiar(txt) {
@@ -102,10 +134,10 @@ export async function asignar(f, entrenoId) {
     if (r.error) { toast(errorMsg(r.error), true); return false; }
     S.entPlan = S.entPlan.filter((p) => p.id !== ya.id); return true;
   }
-  const r = ya ? await sb.from('entreno_plan').update({ entreno_id: entrenoId }).eq('id', ya.id).select().single()
+  const r = ya ? await sb.from('entreno_plan').update({ entreno_id: entrenoId, texto: null }).eq('id', ya.id).select().single()
     : await sb.from('entreno_plan').insert({ fecha: f, entreno_id: entrenoId }).select().single();
   if (r.error) { toast(errorMsg(r.error), true); return false; }
-  if (ya) ya.entreno_id = entrenoId; else S.entPlan.push(r.data);
+  if (ya) { ya.entreno_id = entrenoId; ya.texto = null; } else S.entPlan.push(r.data);
   return true;
 }
 

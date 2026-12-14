@@ -138,11 +138,26 @@ Deno.serve(async (req) => {
       ]) + '<p style="font:13px Arial;color:#777;margin:8px 0 0">El detalle por grupo muscular está en Salud > Rutinas.</p>');
     }
 
+    // Salud de hoy: avisos del plan (comidas, controles, reglas) + la rutina que toca (ajustada si la ajustó)
+    const [epH, avq] = await Promise.all([q('entreno_plan').eq('fecha', hoy), q('salud_avisos').eq('activo', true)]);
+    const planHoy: any = (epH.data || [])[0];
+    let entHoy: any = null;
+    if (planHoy) { const { data } = await db.from('entrenos').select('*').eq('id', planHoy.entreno_id).maybeSingle(); entHoy = data; }
+    const textoEnt = planHoy ? (planHoy.texto ?? entHoy?.texto ?? '') : '';
+    const ICS: Record<string, string> = { comida: '🍽', entreno: '💪', control: '⚖️', regla: '📌', descanso: '😴' };
+    const avHoy = (avq.data || []).filter((a: any) => (!a.desde || a.desde <= hoy) && (!a.hasta || hoy <= a.hasta) && (!a.dias || !a.dias.length || a.dias.includes(dia)))
+      .map((a: any) => ({ ...a, t: a.tipo === 'entreno' && /entreno del d[ií]a/i.test(a.titulo) ? (entHoy ? `Entreno: ${entHoy.titulo}` : null) : a.titulo }))
+      .filter((a: any) => a.t).sort((a: any, b: any) => String(a.hora || '') < String(b.hora || '') ? -1 : 1);
+    const wpp = (t: string) => esc(t).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/(^|\s)_([^_\n]+)_/g, '$1<i>$2</i>');
+    const saludHoy = sec('Salud de hoy', (avHoy.length ? `<table style="border-collapse:collapse;width:100%;font:14px Arial">${avHoy.map((a: any) => `<tr><td style="padding:6px 10px;color:#7A8AA0;white-space:nowrap;vertical-align:top;border-left:3px solid ${a.tipo === 'entreno' ? '#E5484D' : a.tipo === 'control' ? '#2563EB' : a.tipo === 'regla' ? '#F59E0B' : '#FF6B2C'}">${a.hora ? hh(a.hora) : 'Todo el día'}</td><td style="padding:6px 0">${ICS[a.tipo] || '•'} <b>${esc(a.t)}</b>${a.texto && a.tipo !== 'entreno' ? `<br><span style="color:#555;font-size:13px">${esc(a.texto)}</span>` : ''}</td></tr>`).join('')}</table>` : '')
+      + (entHoy ? `<div style="margin-top:12px;padding:12px 14px;background:#F4F6FA;border-radius:8px;font:14px/1.5 Arial;white-space:pre-wrap"><b style="color:#E5484D">${esc(entHoy.titulo)}</b>${planHoy.texto != null ? ' <span style="color:#FF6B2C;font-size:12px">(ajustado para hoy)</span>' : ''}\n\n${wpp(textoEnt)}</div>` : ''));
+
     const html = `<div style="max-width:560px;margin:0 auto;padding:24px;background:#ffffff;font-family:Arial,sans-serif;color:#1a1a1a">
       <div style="font:900 26px Arial;letter-spacing:1px;color:#0B1F3A">IVAN <span style="color:#FF6B2C">LUCA</span></div>
       <div style="color:#777;font-size:14px;margin-top:2px">${DIAS[dia]} ${d.getUTCDate()} de ${MESES[d.getUTCMonth()]} · racha ${racha} ${racha === 1 ? 'día' : 'días'} 🔥</div>
       ${cierre}
       ${revEnt}
+      ${saludHoy}
       ${sec('Estructura del día', linea.length ? `<table style="border-collapse:collapse;width:100%;font:14px Arial">${linea.map((b) => `<tr><td style="padding:6px 10px 6px 0;color:#7A8AA0;white-space:nowrap;border-left:3px solid ${b.c};padding-left:10px">${b.h}${b.h2 ? '–' + b.h2 : ''}</td><td style="padding:6px 0">${b.t}</td></tr>`).join('')}</table>` : '<p style="color:#777">Día libre en la agenda.</p>')}
       ${sec('Tareas de hoy', ul([
         ...tkHoy.filter((t: any) => !t.hora).map((t: any) => li(`☐ ${t.prioridad === 1 ? '<b style="color:#FF6B2C">!</b> ' : ''}${esc(t.titulo)}`)),
@@ -169,7 +184,7 @@ Deno.serve(async (req) => {
     if (!to) continue;
     const r = await fetch('https://api.resend.com/emails', {
       method: 'POST', headers: { Authorization: `Bearer ${resend}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: Deno.env.get('MAIL_FROM') || 'Ivan Luca <onboarding@resend.dev>', to: [to], subject: `Tu ${DIAS[dia].toLowerCase()}: ${habitos.length} misiones, ${tkHoy.length + tkAtr.length} tareas, ${fijos.length + pend.length + cab.length} cosas a resolver`, html }),
+      body: JSON.stringify({ from: Deno.env.get('MAIL_FROM') || 'Ivan Luca <onboarding@resend.dev>', to: [to], subject: `Tu ${DIAS[dia].toLowerCase()}: ${entHoy ? entHoy.titulo.replace(/^M\d\s·\s/, '') + ', ' : ''}${habitos.length} misiones, ${tkHoy.length + tkAtr.length} tareas, ${fijos.length + pend.length + cab.length} cosas a resolver`, html }),
     });
     out.push({ to, status: r.status, body: await r.text() });
   }

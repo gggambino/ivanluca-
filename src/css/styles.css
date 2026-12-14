@@ -496,3 +496,15 @@ body.ag-dragging,body.ag-dragging *{cursor:grabbing!important;user-select:none;-
   .ag-nav{order:-1;width:100%;justify-content:space-between}
   .ag-nav b{flex:1;text-align:center;overflow:hidden;text-overflow:ellipsis}
 }
+/* Avisos del plan de salud */
+.av-list{list-style:none;margin:8px 0 0;padding:0}
+.av{display:flex;gap:10px;align-items:flex-start;padding:8px 0 8px 10px;border-bottom:1px solid var(--line);border-left:3px solid var(--accent)}
+.av:last-child{border-bottom:0}
+.av-entreno{border-left-color:var(--red)} .av-control{border-left-color:var(--blue)} .av-regla{border-left-color:var(--amber)} .av-descanso{border-left-color:var(--green)}
+.av-h{flex:none;width:72px;font:600 13px 'Barlow Condensed',sans-serif;color:var(--ink-3);padding-top:1px}
+.av-i{flex:none}
+.av-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.av-t small{color:var(--ink-3);font-size:13px;line-height:1.35}
+.av.paso{opacity:.5}
+.list li.off{opacity:.45}
+.linkbtn{background:none;border:0;padding:0;color:var(--accent);font:inherit;text-decoration:underline;cursor:pointer}
