@@ -8,17 +8,26 @@ export const TIPOS = { comida: ['🍽', 'Comida'], entreno: ['💪', 'Entreno'],
 const ic = (t) => (TIPOS[t] || TIPOS.otro)[0];
 
 // Qué avisos tocan una fecha: activos, dentro de su rango y en ese día de la semana (o sin días = todos)
+// Si lo cambiaste solo para ese día, manda el cambio (hora, título, texto) o lo saca si lo quitaste ese día.
+export const ajusteDia = (a, f) => (S.avisosDia || []).find((x) => x.aviso_id === a.id && x.fecha === f);
+const esEntDia = (a) => a.tipo === 'entreno' && /entreno del d[ií]a/i.test(a.titulo);
 export function avisosDel(f) {
   const d = parse(f).getDay();
   return (S.saludAvisos || []).filter((a) => a.activo !== false && (!a.desde || a.desde <= f) && (!a.hasta || f <= a.hasta) && (!a.dias || !a.dias.length || a.dias.includes(d)))
+    .map((a) => {
+      if (esEntDia(a)) { const h = E.horaEntreno(f); return h ? { ...a, hora: h.desde, texto: h.propia ? 'Hora cambiada para este día. La rutina está en Salud > Día.' : a.texto, _hasta: h.hasta, _base: a, _propio: h.propia } : { ...a, _base: a }; }
+      const o = ajusteDia(a, f); if (!o) return { ...a, _base: a };
+      if (o.oculto) return null;
+      return { ...a, hora: o.hora ?? a.hora, titulo: o.titulo || a.titulo, texto: o.texto ?? a.texto, _base: a, _propio: true };
+    }).filter(Boolean)
     .sort((a, b) => (hm(a.hora) || '') < (hm(b.hora) || '') ? -1 : (hm(a.hora) || '') > (hm(b.hora) || '') ? 1 : 0);
 }
 
 // El aviso "Entreno del día" muestra la rutina que toca; si ese día no hay rutina, no aparece.
 function tituloAviso(a, f) {
-  if (a.tipo === 'entreno' && /entreno del d[ií]a/i.test(a.titulo)) {
+  if (esEntDia(a)) {
     const p = E.planDel(f); const e = p && E.porId(p.entreno_id);
-    return e ? `Entreno: ${e.titulo}` : null;
+    return e ? `Entreno: ${e.titulo}${a._hasta ? ` (hasta ${a._hasta})` : ''}` : null;
   }
   return a.titulo;
 }
@@ -39,13 +48,15 @@ export function textoDia(f) {
 // Tarjeta "Hoy toca": la lista del día con hora, lo que ya pasó en gris
 export function hoyTocaHtml(f, { titulo = 'Hoy toca', compacto = false } = {}) {
   const ls = lineasDel(f); const ahora = new Date(); const hhmm = `${String(ahora.getHours()).padStart(2, '0')}:${String(ahora.getMinutes()).padStart(2, '0')}`;
-  const esHoy = f === hoy();
+  const sig = f === hoy() ? ls.find((x) => x.a.hora && hm(x.a.hora) >= hhmm) : null;
   return `<section class="card avisos">
     <div class="row sp wrap"><h2>${esc(titulo)}</h2><span class="row g0"><button class="btn sm primary" data-wppdia="${f}">Copiar día para WhatsApp</button>${compacto ? '<a class="btn sm ghost" href="#/salud">Salud →</a>' : '<button class="btn sm ghost" data-avtab="1">Editar avisos</button>'}</span></div>
-    ${ls.length ? `<ul class="av-list">${ls.map(({ a, t }) => { const paso = esHoy && a.hora && hm(a.hora) < hhmm;
-      return `<li class="av av-${esc(a.tipo)} ${paso ? 'paso' : ''}"><span class="av-h">${a.hora ? hm(a.hora) : 'Todo el día'}</span><span class="av-i">${ic(a.tipo)}</span>
+    ${ls.length ? `<ul class="av-list">${ls.map((x) => { const { a, t } = x;
+      return `<li class="av av-${esc(a.tipo)} ${x === sig ? 'sig' : ''}"><span class="av-h">${a.hora ? hm(a.hora) : 'Todo el día'}${a._propio ? '<em>cambiado</em>' : ''}${x === sig ? '<em>lo próximo</em>' : ''}</span><span class="av-i">${ic(a.tipo)}</span>
         <span class="av-t"><b>${esc(t)}</b>${a.texto ? `<small>${esc(a.texto)}</small>` : ''}</span>
-        ${compacto ? '' : `<button class="btn sm ghost" data-eav="${a.id}" aria-label="Editar aviso">✎</button>`}</li>`; }).join('')}</ul>` : vacio('Sin avisos para este día.')}
+        ${compacto ? '' : esEntDia(a) ? `<button class="btn sm ghost" data-mvent="${f}" aria-label="Cambiar día u hora del entreno">🕑</button>` : `<button class="btn sm ghost" data-eavd="${a.id}" data-f="${f}" aria-label="Cambiar este aviso">✎</button>`}</li>`; }).join('')}</ul>` : vacio('Sin avisos para este día.')}
+    ${compacto ? '' : quitadosDel(f).map(({ x, a }) => `<p class="muted sm">Quitaste “${esc(a.titulo)}” de este día. <button class="linkbtn" data-avvuelve="${x.id}">Devolverlo</button></p>`).join('')}
+    ${compacto ? '' : '<p class="muted sm">Podés cambiar cualquier cosa, aunque ya haya pasado: ✎ cambia un aviso solo este día y 🕑 mueve el entreno de día u hora.</p>'}
   </section>`;
 }
 
@@ -90,7 +101,39 @@ export function editarAviso(a, rerender) {
   });
 }
 
+// Cambiar un aviso solo para un día (hora, texto) o quitarlo ese día. El aviso de todos los días queda igual.
+export function editarAvisoDia(a, f, rerender) {
+  const o = ajusteDia(a, f); const d = parse(f);
+  const cur = { hora: o?.hora ?? a.hora, titulo: o?.titulo || a.titulo, texto: o?.texto ?? a.texto };
+  modal(`${DIAS[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1}: cambiar aviso`, `<form id="f-avd" class="stack">
+    <p class="muted sm">Lo que cambies acá vale <b>solo para este día</b>. Para cambiarlo en todos los días: <button type="button" class="linkbtn" id="b-avt">editar el aviso de siempre</button>.</p>
+    <div class="row g"><label>Hora<input name="hora" type="time" value="${hm(cur.hora)}"></label><label>Título<input name="titulo" required value="${esc(cur.titulo || '')}"></label></div>
+    <label>Detalle<textarea name="texto" rows="4">${esc(cur.texto || '')}</textarea></label>
+    <div class="row sp wrap"><button class="btn primary">Guardar para este día</button><button type="button" class="btn ghost" id="b-avq">Quitar este día</button>${o ? '<button type="button" class="btn ghost" id="b-avo">Volver al original</button>' : ''}</div></form>`, (m) => {
+    const fm = m.querySelector('#f-avd');
+    const guardar = async (row) => {
+      const r = await sb.from('salud_avisos_dia').upsert({ aviso_id: a.id, fecha: f, ...row }, { onConflict: 'user_id,aviso_id,fecha' }).select().single();
+      if (r.error) { toast(errorMsg(r.error), true); return false; }
+      S.avisosDia = [...(S.avisosDia || []).filter((x) => !(x.aviso_id === a.id && x.fecha === f)), r.data]; return true;
+    };
+    fm.onsubmit = async (ev) => { ev.preventDefault();
+      if (await guardar({ hora: fm.hora.value || null, titulo: fm.titulo.value.trim(), texto: fm.texto.value.trim() || null, oculto: false })) { cerrarModal(); toast('Cambiado solo para este día'); rerender(); } };
+    m.querySelector('#b-avq').onclick = async () => { if (await guardar({ oculto: true })) { cerrarModal(); toast('Quitado de este día'); rerender(); } };
+    m.querySelector('#b-avt').onclick = () => editarAviso(a, rerender);
+    const ob = m.querySelector('#b-avo'); if (ob) ob.onclick = async () => {
+      const r = await sb.from('salud_avisos_dia').delete().eq('id', o.id); if (r.error) return toast(errorMsg(r.error), true);
+      S.avisosDia = S.avisosDia.filter((x) => x.id !== o.id); cerrarModal(); rerender(); };
+  });
+}
+// Avisos que quitaste de un día puntual, para poder devolverlos
+const quitadosDel = (f) => (S.avisosDia || []).filter((x) => x.fecha === f && x.oculto).map((x) => ({ x, a: (S.saludAvisos || []).find((y) => y.id === x.aviso_id) })).filter((z) => z.a);
+
 export function mount(v, rerender, irAvisos) {
+  v.querySelectorAll('[data-eavd]').forEach((b) => b.onclick = () => editarAvisoDia(S.saludAvisos.find((x) => x.id === b.dataset.eavd), b.dataset.f, rerender));
+  v.querySelectorAll('[data-mvent]').forEach((b) => b.onclick = () => E.moverEntreno(b.dataset.mvent, rerender));
+  v.querySelectorAll('[data-avvuelve]').forEach((b) => b.onclick = async () => {
+    const r = await sb.from('salud_avisos_dia').delete().eq('id', b.dataset.avvuelve); if (r.error) return toast(errorMsg(r.error), true);
+    S.avisosDia = S.avisosDia.filter((x) => x.id !== b.dataset.avvuelve); rerender(); });
   v.querySelectorAll('[data-wppdia]').forEach((b) => b.onclick = () => E.copiar(textoDia(b.dataset.wppdia)));
   v.querySelectorAll('[data-eav]').forEach((b) => b.onclick = () => editarAviso(S.saludAvisos.find((x) => x.id === b.dataset.eav), rerender));
   v.querySelectorAll('[data-avtab]').forEach((b) => b.onclick = () => irAvisos?.());

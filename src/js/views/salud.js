@@ -18,6 +18,9 @@ const regDel = (f) => S.salud.find((s) => s.fecha === f) || {};
 const colorK = (k) => { const m = meta(); if (!m || !k) return 'var(--ink-3)'; return k > m * 1.1 ? 'var(--red)' : k >= m * 0.9 ? 'var(--green)' : 'var(--accent)'; };
 
 export function html() {
+  // #/salud/AAAA-MM-DD abre ese día (lo usa el calendario)
+  const m = location.hash.match(/^#\/salud\/(\d{4}-\d{2}-\d{2})/);
+  if (m) { sel = m[1]; tab = 'dia'; history.replaceState(null, '', '#/salud'); }
   const tabs = [['dia', 'Día'], ['semana', 'Semana'], ['mes', 'Mes'], ['rutinas', 'Rutinas'], ['plan', 'Plan'], ['avisos', 'Avisos'], ['calendario', 'Calendario']];
   return `
   <header class="top"><div><p class="muted up">Entreno, comidas y cuerpo</p><h1>Salud</h1></div>${pesoMini()}</header>
@@ -49,7 +52,8 @@ function diaHtml() {
       <div class="row sp"><h2>Entreno</h2>${p ? `<button class="btn sm ${p.hecho ? 'ok' : 'primary'}" data-hecho="${f}">${p.hecho ? '✓ Hecho' : 'Marcar hecho'}</button>` : ''}</div>
       <div class="row g"><select id="s-ent" aria-label="Rutina del día"><option value="">— Descanso / sin entreno —</option>${E.activos().map((x) => `<option value="${x.id}" ${x.id === p?.entreno_id ? 'selected' : ''}>${esc(x.titulo)}</option>`).join('')}</select>
       <button class="btn sm" id="b-newr">+ Nueva</button></div>
-      ${e ? `<div class="row sp ent-h"><span>${chipFoco(e)}${E.ajustado(f) ? ' <span class="chip" style="--c:var(--accent)">✎ ajustado para este día</span>' : ''}</span><span class="row g0"><button class="btn sm primary" data-wpp="${f}">Copiar WhatsApp</button><button class="btn sm" data-aj="${f}">✎ Ajustar este día</button></span></div>
+      ${e ? `<div class="row sp ent-h"><span>${chipFoco(e)}${E.ajustado(f) ? ' <span class="chip" style="--c:var(--accent)">✎ ajustado para este día</span>' : ''}</span><span class="row g0"><button class="btn sm primary" data-wpp="${f}">Copiar WhatsApp</button><button class="btn sm" data-aj="${f}">✎ Ajustar este día</button><button class="btn sm" data-mvent="${f}">🕑 Cambiar día u hora</button></span></div>
+        ${E.horaEntreno(f) ? `<p class="sm"><b>${E.horaEntreno(f).desde} a ${E.horaEntreno(f).hasta}</b>${E.horaEntreno(f).propia ? ' <span class="muted">(hora cambiada para este día)</span>' : ' <span class="muted">(hora del plan)</span>'}</p>` : ''}
         ${E.diaHtml(f)}
         <p class="muted sm">“Ajustar este día” cambia solo esta fecha. Para cambiar la rutina en todos los días: <button class="linkbtn" data-er="${e.id}">editar la rutina base</button>.</p>
         <label class="sm">Notas del entreno de este día<input id="i-entn" value="${esc(p.notas || '')}" placeholder="Ej: subí a 80 kg en sentadilla"></label>` : `<p class="muted sm">Elegí una rutina para este día o dejalo como descanso.</p>`}
