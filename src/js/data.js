@@ -13,7 +13,7 @@ export const bb = window.supabase.createClient(BB_URL, BB_KEY, {
 export const S = {
   user: null, perfil: null,
   habitos: [], log: [], cabeza: [], movs: [], fijos: [], fijosPagos: [],
-  proyectos: [], recordatorios: [], rutina: [], salud: [], ingBB: [], objetivos: [], comidas: [], tareas: [], diasPlan: [], entrenos: [], entPlan: [], deseos: [], gymFijos: [], gymGastos: [], fijosMontos: [], saludPlan: [], saludAvisos: [],
+  proyectos: [], recordatorios: [], rutina: [], salud: [], ingBB: [], objetivos: [], comidas: [], tareas: [], diasPlan: [], entrenos: [], entPlan: [], deseos: [], gymFijos: [], gymGastos: [], fijosMontos: [], saludPlan: [], saludAvisos: [], avisosDia: [],
   bbUser: null,
 };
 
@@ -21,7 +21,7 @@ const chk = (r) => { if (r.error) throw r.error; return r.data || []; };
 
 export async function cargarTodo() {
   const desde = addDias(hoy(), -400);
-  const [pe, ha, lo, ca, mo, fi, fp, pr, re, ru, sa, ib, ob, co, ta, dp, en, ep, de, gf, fm, gg, sp, av] = await Promise.all([
+  const [pe, ha, lo, ca, mo, fi, fp, pr, re, ru, sa, ib, ob, co, ta, dp, en, ep, de, gf, fm, gg, sp, av, ad] = await Promise.all([
     sb.from('perfil').select('*').maybeSingle(),
     sb.from('habitos').select('*').order('orden'),
     sb.from('habito_log').select('*').gte('fecha', desde),
@@ -46,6 +46,7 @@ export async function cargarTodo() {
     sb.from('gym_gastos').select('*').gte('fecha', desde).order('fecha', { ascending: false }),
     sb.from('salud_plan').select('*'),
     sb.from('salud_avisos').select('*').order('hora', { nullsFirst: true }).order('creado'),
+    sb.from('salud_avisos_dia').select('*').gte('fecha', addDias(hoy(), -120)),
   ]);
   if (pe.error) throw pe.error;
   S.perfil = pe.data;
@@ -53,7 +54,7 @@ export async function cargarTodo() {
   S.fijos = chk(fi); S.fijosPagos = chk(fp); S.proyectos = chk(pr); S.recordatorios = chk(re);
   S.rutina = chk(ru); S.salud = chk(sa); S.ingBB = chk(ib); S.objetivos = chk(ob); S.comidas = chk(co); S.tareas = chk(ta);
   S.diasPlan = dp.error ? [] : dp.data.map((x) => x.fecha);
-  S.entrenos = en.error ? [] : en.data; S.entPlan = ep.error ? [] : ep.data; S.deseos = de.error ? [] : de.data; S.gymFijos = gf.error ? [] : gf.data; S.gymGastos = gg.error ? [] : gg.data; S.fijosMontos = fm.error ? [] : fm.data; S.saludPlan = sp.error ? [] : sp.data; S.saludAvisos = av.error ? [] : av.data;
+  S.entrenos = en.error ? [] : en.data; S.entPlan = ep.error ? [] : ep.data; S.deseos = de.error ? [] : de.data; S.gymFijos = gf.error ? [] : gf.data; S.gymGastos = gg.error ? [] : gg.data; S.fijosMontos = fm.error ? [] : fm.data; S.saludPlan = sp.error ? [] : sp.data; S.saludAvisos = av.error ? [] : av.data; S.avisosDia = ad.error ? [] : ad.data;
 }
 
 // Primera vez: carga los datos iniciales tomados de las planillas de Ivan.

@@ -8,7 +8,7 @@ import { esc, hoy, fecha, fechaLarga, addDias, parse, hm, MESES, DIAS } from '..
 import * as L from '../logic.js';
 import { toast, errorMsg, modal, cerrarModal, areaOpts } from '../ui.js';
 import { editarTarea, personalizar, adivinarArea } from './plan.js';
-import { planDel, porId } from './entrenos.js';
+import { planDel, porId, horaEntreno, moverEntrenoA } from './entrenos.js';
 
 const INI = 6; const FIN = 24; const PX = 44; // horas visibles y alto de cada hora
 const DC = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
@@ -35,12 +35,15 @@ function timed(f, st, cfg) {
   const out = [];
   if (!L.diaPersonalizado(f)) L.bloquesDel(f).forEach((b) => out.push({ key: 'r:' + b.id, t: b.titulo, area: b.area || 'negocios', h1: toMin(b.desde), h2: b.hasta ? toMin(b.hasta) : null, blk: true, rut: true }));
   S.tareas.filter((t) => t.fecha === f && t.hora).forEach((t) => out.push({ key: 't:' + t.id, t: t.titulo, area: t.area, h1: toMin(t.hora), h2: t.hasta ? toMin(t.hasta) : null, blk: t.es_bloque, hecho: t.hecho, prio: t.prioridad === 1, id: t.id }));
+  // El entreno del plan, con su hora (la del día si la cambiaste). Se arrastra para moverlo y se toca para abrirlo.
+  const p = planDel(f); const he = p?.entreno_id && horaEntreno(f);
+  if (he) out.push({ key: 'e:' + p.id, t: (p.hecho ? '✓ ' : '🏋 ') + (porId(p.entreno_id)?.titulo || 'Entreno'), area: 'salud', h1: toMin(he.desde), h2: toMin(he.hasta), hecho: p.hecho, ent: true });
   return out.filter((e) => pasa(st, cfg, e.area)).map((e) => ({ ...e, h2: e.h2 && e.h2 > e.h1 ? e.h2 : e.h1 + 30 }));
 }
 let fijosCache = new Map();
 function soloLectura(f, st, cfg) {
   const out = [];
-  const p = planDel(f); if (p?.entreno_id) out.push({ t: (p.hecho ? '✓ ' : '🏋 ') + (porId(p.entreno_id)?.titulo || 'Entreno'), area: 'salud', ir: '#/salud' });
+  const p = planDel(f); if (p?.entreno_id && !horaEntreno(f)) out.push({ t: (p.hecho ? '✓ ' : '🏋 ') + (porId(p.entreno_id)?.titulo || 'Entreno'), area: 'salud', ir: '#/salud/' + f });
   const mes = f.slice(0, 7);
   if (!fijosCache.has(mes)) fijosCache.set(mes, L.resumenMes(mes).fijosPend.filter((x) => x.dia_vto));
   fijosCache.get(mes).filter((x) => Number(x.dia_vto) === parse(f).getDate()).forEach((x) => out.push({ t: '💸 Vence ' + x.concepto, area: 'ingresos', ir: '#/plata' }));
@@ -119,6 +122,10 @@ async function tareaDe(key, f) {
   return nuevos ? nuevos.find((x) => x._rut === key.slice(2)) : null;
 }
 async function aplicar(key, f, patchDe, rerender) {
+  if (key.startsWith('e:')) { // entreno del plan: cambia día y hora en entreno_plan
+    const h = horaEntreno(f); const pt = patchDe({ hora: h?.desde, hasta: h?.hasta, es_bloque: true });
+    await moverEntrenoA(f, pt.fecha || f, pt.hora ?? (h?.desde || null), pt.hasta ?? (h?.hasta || null)); rerender(); return;
+  }
   const t = await tareaDe(key, f); if (!t) { rerender(); return; }
   const patch = patchDe(t);
   const r = await sb.from('tareas').update(patch).eq('id', t.id);
@@ -256,6 +263,7 @@ export function mount(v, id, cfg = {}, rerender) {
     if ((b = q('[data-ag-ro]'))) { location.hash = b.dataset.agRo; return; }
     if ((b = q('[data-ag-mv]'))) {
       const key = b.dataset.agMv;
+      if (key.startsWith('e:')) { location.hash = '#/salud/' + b.dataset.f; return; }
       if (key.startsWith('t:')) { const t = S.tareas.find((x) => x.id === key.slice(2)); if (t) editarTarea(t, rerender); return; }
       const t = await tareaDe(key, b.dataset.f); rerender(); if (t) editarTarea(t, rerender); return;
     }

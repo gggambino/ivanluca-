@@ -174,3 +174,58 @@ export async function llenarSemana(lunes) {
 }
 const addD = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 export const mesTxt = (f) => { const d = parse(f); return `${MESES[d.getMonth()]} ${d.getFullYear()}`; };
+
+// ---------- Hora del entreno y moverlo ----------
+const hm5 = (t) => String(t || '').slice(0, 5);
+const sumarMin = (t, n) => { const [h, m] = hm5(t).split(':').map(Number); const x = Math.min(23 * 60 + 59, h * 60 + m + n); return `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`; };
+// Hora del entreno de un día: la que le pusiste a ese día; si no, la del aviso "Entreno del día" (10:00 a 12:00 en tu plan).
+export function horaEntreno(f) {
+  const p = planDel(f); if (!p) return null;
+  if (p.hora) return { desde: hm5(p.hora), hasta: p.hasta ? hm5(p.hasta) : sumarMin(p.hora, 120), propia: true };
+  const d = parse(f).getDay();
+  const a = (S.saludAvisos || []).find((x) => x.activo !== false && x.tipo === 'entreno' && /entreno del d[ií]a/i.test(x.titulo) && x.hora && (!x.desde || x.desde <= f) && (!x.hasta || f <= x.hasta) && (!x.dias || !x.dias.length || x.dias.includes(d)));
+  return a ? { desde: hm5(a.hora), hasta: sumarMin(a.hora, 120), propia: false } : null;
+}
+
+// Cambiar el día, la hora o la rutina de un entreno. Si en el día nuevo ya había otro, se intercambian.
+const CAMPOS_P = ['entreno_id', 'texto', 'notas', 'hecho', 'hora', 'hasta'];
+export async function moverEntrenoA(f, destino, hora, hasta) {
+  const p = planDel(f); if (!p) return false;
+  if (destino === f) {
+    const r = await sb.from('entreno_plan').update({ hora, hasta }).eq('id', p.id);
+    if (r.error) { toast(errorMsg(r.error), true); return false; }
+    Object.assign(p, { hora, hasta }); return true;
+  }
+  const q = planDel(destino);
+  if (!q) {
+    const r = await sb.from('entreno_plan').update({ fecha: destino, hora, hasta }).eq('id', p.id);
+    if (r.error) { toast(errorMsg(r.error), true); return false; }
+    Object.assign(p, { fecha: destino, hora, hasta }); return true;
+  }
+  const a = Object.fromEntries(CAMPOS_P.map((k) => [k, p[k] ?? null])); const b = Object.fromEntries(CAMPOS_P.map((k) => [k, q[k] ?? null]));
+  Object.assign(a, { hora, hasta });
+  const [r1, r2] = await Promise.all([sb.from('entreno_plan').update(a).eq('id', q.id), sb.from('entreno_plan').update(b).eq('id', p.id)]);
+  if (r1.error || r2.error) { toast(errorMsg(r1.error || r2.error), true); return false; }
+  Object.assign(q, a); Object.assign(p, b); toast('Se intercambiaron los dos entrenos'); return true;
+}
+
+export function moverEntreno(f, rerender, onMovido) {
+  const p = planDel(f); if (!p) return;
+  const h = horaEntreno(f) || { desde: '', hasta: '' };
+  modal('Cambiar día u hora del entreno', `<form id="f-mv" class="stack">
+    <p class="muted sm"><b>${esc(porId(p.entreno_id)?.titulo || '')}</b>. Te levantaste tarde o surgió algo: movelo. Si en el día nuevo había otro entreno, se intercambian.</p>
+    <div class="row g"><label>Día<input name="fecha" type="date" value="${f}" required></label>
+    <label>Desde<input name="hora" type="time" value="${h.desde}"></label><label>Hasta<input name="hasta" type="time" value="${h.hasta}"></label></div>
+    <div class="row sp wrap"><button class="btn primary">Guardar</button>${p.hora ? '<button type="button" class="btn ghost" id="b-mvh">Volver a la hora del plan</button>' : ''}</div></form>`, (m) => {
+    const fm = m.querySelector('#f-mv');
+    fm.hora.onchange = () => { if (fm.hora.value && (!fm.hasta.value || fm.hasta.value <= fm.hora.value)) fm.hasta.value = sumarMin(fm.hora.value, 120); };
+    fm.onsubmit = async (ev) => {
+      ev.preventDefault();
+      if (fm.hora.value && fm.hasta.value && fm.hasta.value <= fm.hora.value) return toast('"Hasta" tiene que ser después de "Desde"', true);
+      const cambioHora = fm.hora.value !== h.desde || fm.hasta.value !== h.hasta;
+      const hora = cambioHora || p.hora ? (fm.hora.value || null) : null; const hasta = hora ? (fm.hasta.value || null) : null;
+      if (await moverEntrenoA(f, fm.fecha.value, hora, hasta)) { cerrarModal(); toast('Entreno movido'); onMovido?.(fm.fecha.value); rerender(); }
+    };
+    const b = m.querySelector('#b-mvh'); if (b) b.onclick = async () => { if (await moverEntrenoA(f, f, null, null)) { cerrarModal(); rerender(); } };
+  });
+}

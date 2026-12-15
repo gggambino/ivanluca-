@@ -36,8 +36,8 @@ Deno.serve(async (req) => {
   const { data: cfg } = await db.from('config').select('valor').eq('clave', 'cron_token').single();
   if (!cfg || req.headers.get('x-cron-token') !== cfg.valor) return new Response('no autorizado', { status: 401 });
   const resend = Deno.env.get('RESEND_API_KEY');
-  if (!resend) return new Response('falta RESEND_API_KEY', { status: 500 });
   const soloVer = new URL(req.url).searchParams.get('preview') === '1';
+  if (!resend && !soloVer) return new Response('falta RESEND_API_KEY', { status: 500 });
 
   // hoy en Argentina (UTC-3)
   const hoy = ymd(new Date(Date.now() - 3 * 3600000));
@@ -139,14 +139,19 @@ Deno.serve(async (req) => {
     }
 
     // Salud de hoy: avisos del plan (comidas, controles, reglas) + la rutina que toca (ajustada si la ajustó)
-    const [epH, avq] = await Promise.all([q('entreno_plan').eq('fecha', hoy), q('salud_avisos').eq('activo', true)]);
+    const [epH, avq, adq] = await Promise.all([q('entreno_plan').eq('fecha', hoy), q('salud_avisos').eq('activo', true), q('salud_avisos_dia').eq('fecha', hoy)]);
+    const ajustes = adq.data || [];
     const planHoy: any = (epH.data || [])[0];
     let entHoy: any = null;
     if (planHoy) { const { data } = await db.from('entrenos').select('*').eq('id', planHoy.entreno_id).maybeSingle(); entHoy = data; }
     const textoEnt = planHoy ? (planHoy.texto ?? entHoy?.texto ?? '') : '';
     const ICS: Record<string, string> = { comida: '🍽', entreno: '💪', control: '⚖️', regla: '📌', descanso: '😴' };
     const avHoy = (avq.data || []).filter((a: any) => (!a.desde || a.desde <= hoy) && (!a.hasta || hoy <= a.hasta) && (!a.dias || !a.dias.length || a.dias.includes(dia)))
-      .map((a: any) => ({ ...a, t: a.tipo === 'entreno' && /entreno del d[ií]a/i.test(a.titulo) ? (entHoy ? `Entreno: ${entHoy.titulo}` : null) : a.titulo }))
+      .map((a: any) => {
+        if (a.tipo === 'entreno' && /entreno del d[ií]a/i.test(a.titulo)) return { ...a, hora: planHoy?.hora || a.hora, t: entHoy ? `Entreno: ${entHoy.titulo}${planHoy?.hora ? ' (hora cambiada)' : ''}` : null };
+        const o = ajustes.find((x: any) => x.aviso_id === a.id); if (o?.oculto) return { t: null };
+        return o ? { ...a, hora: o.hora ?? a.hora, texto: o.texto ?? a.texto, t: o.titulo || a.titulo } : { ...a, t: a.titulo };
+      })
       .filter((a: any) => a.t).sort((a: any, b: any) => String(a.hora || '') < String(b.hora || '') ? -1 : 1);
     const wpp = (t: string) => esc(t).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/(^|\s)_([^_\n]+)_/g, '$1<i>$2</i>');
     const saludHoy = sec('Salud de hoy', (avHoy.length ? `<table style="border-collapse:collapse;width:100%;font:14px Arial">${avHoy.map((a: any) => `<tr><td style="padding:6px 10px;color:#7A8AA0;white-space:nowrap;vertical-align:top;border-left:3px solid ${a.tipo === 'entreno' ? '#E5484D' : a.tipo === 'control' ? '#2563EB' : a.tipo === 'regla' ? '#F59E0B' : '#FF6B2C'}">${a.hora ? hh(a.hora) : 'Todo el día'}</td><td style="padding:6px 0">${ICS[a.tipo] || '•'} <b>${esc(a.t)}</b>${a.texto && a.tipo !== 'entreno' ? `<br><span style="color:#555;font-size:13px">${esc(a.texto)}</span>` : ''}</td></tr>`).join('')}</table>` : '')
